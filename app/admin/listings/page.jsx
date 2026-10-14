@@ -7,6 +7,7 @@ const STATUS_BADGE = {
   pending: { label: 'در انتظار بررسی', className: 'bg-amber-100 text-amber-800' },
   approved: { label: 'تایید‌شده', className: 'bg-green-100 text-green-700' },
   rejected: { label: 'رد شده', className: 'bg-red-100 text-red-600' },
+  expired: { label: 'منقضی‌شده', className: 'bg-gray-200 text-gray-600' },
 };
 
 const fmt = (n) => (n ? Number(n).toLocaleString('fa-IR') : '—');
@@ -83,6 +84,18 @@ const AdminListingsPage = () => {
             <p className='text-sm text-gray-500 mb-1'>
               📞 {l.phone} ·{' '}
               {l.advertiserType === 'office' ? `آژانس املاک ${l.advertiserName}` : 'مالک (بدون حساب آژانس)'}
+            </p>
+            <p className='text-sm mb-2'>
+              {l.receiptAt ? (
+                <a href={`/api/admin/listings/receipt?id=${l._id}`} target='_blank' rel='noreferrer' className='text-blue-600 underline'>
+                  مشاهده رسید پرداخت
+                </a>
+              ) : (
+                <span className='text-red-500'>بدون رسید پرداخت</span>
+              )}
+              {l.expiresAt && (
+                <span className='text-gray-500'> · انقضا: {new Date(l.expiresAt).toLocaleDateString('fa-IR')}</span>
+              )}
             </p>
             {l.description && <p className='text-sm text-gray-600 mb-2'>{l.description}</p>}
             <div className='flex gap-2'>

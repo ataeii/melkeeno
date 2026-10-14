@@ -44,7 +44,14 @@ const UserListingSchema = new Schema(
     extraPhones: [String],
     notes: String,
 
-    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    // Payment receipt (compressed JPEG data URL). select:false keeps it out of every
+    // normal query; only the admin receipt endpoint reads it.
+    receiptData: { type: String, select: false },
+    receiptAt: Date,
+    publishedAt: Date,
+    expiresAt: Date, // publishedAt + LISTING_DAYS; the daily expiry job retires it
+
+    status: { type: String, enum: ['pending', 'approved', 'rejected', 'expired'], default: 'pending' },
   },
   { timestamps: true }
 );

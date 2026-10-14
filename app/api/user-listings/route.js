@@ -37,6 +37,14 @@ export const POST = async (request) => {
     }
 
     const body = await request.json();
+    for (const f of ['status', 'publishedAt', 'expiresAt', 'receiptAt']) delete body[f];
+    if (
+      typeof body.receiptData !== 'string' ||
+      !/^data:image\/(jpeg|png|webp);base64,/.test(body.receiptData) ||
+      body.receiptData.length > 3_000_000
+    ) {
+      return new Response(JSON.stringify({ message: 'تصویر رسید پرداخت الزامی است' }), { status: 400 });
+    }
     // Persian digits would fail Number casting; normalise defensively
     for (const f of NUMERIC_FIELDS) {
       if (typeof body[f] === 'string') body[f] = toEnglishDigits(body[f]).trim();
@@ -74,6 +82,7 @@ export const POST = async (request) => {
     const listing = await UserListing.create({
       ...body,
       sellerType: adv.type === 'office' ? 'agent' : 'owner',
+      receiptAt: new Date(),
       userId: sessionUser.userId,
       phone: sessionUser.user.phone,
       status: 'pending',

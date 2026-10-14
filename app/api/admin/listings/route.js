@@ -2,6 +2,7 @@ import connectDB from '@/config/database';
 import UserListing from '@/models/UserListing';
 import { getSessionUser } from '@/utils/getSessionUser';
 import { syncUserListing, advertiserFor } from '@/lib/userListingSync';
+import { LISTING_DAYS } from '@/lib/listingPayment';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,10 @@ export const PATCH = async (request) => {
     return Response.json({ message: 'انتشار در سامانه ناموفق بود' }, { status: 502 });
   }
   listing.status = status;
+  if (status === 'approved') {
+    listing.publishedAt = new Date();
+    listing.expiresAt = new Date(Date.now() + LISTING_DAYS * 86400000);
+  }
   await listing.save();
   return Response.json(listing);
 };
