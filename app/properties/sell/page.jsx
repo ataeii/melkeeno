@@ -5,6 +5,7 @@ import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-toastify';
 import { fetchMeta } from '@/lib/api';
+import { toEnglishDigits } from '@/lib/digits';
 
 const LocationPicker = dynamic(() => import('@/components/LocationPicker'), { ssr: false });
 
@@ -60,6 +61,11 @@ const SellPage = () => {
 
   const set = (key) => (e) => {
     const value = e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e;
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const setNum = (key) => (e) => {
+    const value = toEnglishDigits(e.target.value).replace(/[^0-9.]/g, '');
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -201,23 +207,23 @@ const SellPage = () => {
         <div className='grid grid-cols-2 sm:grid-cols-3 gap-4'>
           <div>
             <label className={labelClass}>متراژ (متر مربع)</label>
-            <input type='number' value={form.areaM2} onChange={set('areaM2')} className={inputClass} />
+            <input type='text' inputMode='numeric' dir='ltr' value={form.areaM2} onChange={setNum('areaM2')} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>تعداد اتاق</label>
-            <input type='number' value={form.rooms} onChange={set('rooms')} className={inputClass} />
+            <input type='text' inputMode='numeric' dir='ltr' value={form.rooms} onChange={setNum('rooms')} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>طبقه</label>
-            <input type='number' value={form.floor} onChange={set('floor')} className={inputClass} />
+            <input type='text' inputMode='numeric' dir='ltr' value={form.floor} onChange={setNum('floor')} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>تعداد کل طبقات</label>
-            <input type='number' value={form.totalFloors} onChange={set('totalFloors')} className={inputClass} />
+            <input type='text' inputMode='numeric' dir='ltr' value={form.totalFloors} onChange={setNum('totalFloors')} className={inputClass} />
           </div>
           <div>
             <label className={labelClass}>سال ساخت</label>
-            <input type='number' value={form.yearBuilt} onChange={set('yearBuilt')} className={inputClass} />
+            <input type='text' inputMode='numeric' dir='ltr' value={form.yearBuilt} onChange={setNum('yearBuilt')} className={inputClass} />
           </div>
         </div>
 
@@ -249,17 +255,17 @@ const SellPage = () => {
           {form.listingType === 'buy' ? (
             <div>
               <label className={labelClass}>قیمت (تومان)</label>
-              <input type='number' value={form.price} onChange={set('price')} className={inputClass} />
+              <input type='text' inputMode='numeric' dir='ltr' value={form.price} onChange={setNum('price')} className={inputClass} />
             </div>
           ) : (
             <>
               <div>
                 <label className={labelClass}>اجاره ماهانه (تومان)</label>
-                <input type='number' value={form.rent} onChange={set('rent')} className={inputClass} />
+                <input type='text' inputMode='numeric' dir='ltr' value={form.rent} onChange={setNum('rent')} className={inputClass} />
               </div>
               <div>
                 <label className={labelClass}>ودیعه (تومان)</label>
-                <input type='number' value={form.deposit} onChange={set('deposit')} className={inputClass} />
+                <input type='text' inputMode='numeric' dir='ltr' value={form.deposit} onChange={setNum('deposit')} className={inputClass} />
               </div>
             </>
           )}

@@ -1,4 +1,5 @@
 'use client';
+import { toEnglishDigits } from '@/lib/digits';
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -368,23 +369,25 @@ const PropertiesClient = ({ initialListings = [], initialTotal = 0, initialDistr
 
             {/* حداقل قیمت */}
             <input
-              type='number'
+              type='text'
               inputMode='numeric'
+              dir='ltr'
               placeholder='حداقل قیمت (تومان)'
               className={`${selectClass} w-40`}
               value={filters.min_price}
-              onChange={(e) => handleFilterChange('min_price', e.target.value)}
+              onChange={(e) => handleFilterChange('min_price', toEnglishDigits(e.target.value).replace(/[^0-9]/g, ''))}
             />
 
             {/* حداکثر قیمت -- type any value, or pick a preset */}
             <input
-              type='number'
+              type='text'
               inputMode='numeric'
+              dir='ltr'
               list='max-price-presets'
               placeholder='حداکثر قیمت (تومان)'
               className={`${selectClass} w-40`}
               value={filters.max_price}
-              onChange={(e) => handleFilterChange('max_price', e.target.value)}
+              onChange={(e) => handleFilterChange('max_price', toEnglishDigits(e.target.value).replace(/[^0-9]/g, ''))}
             />
             <datalist id='max-price-presets'>
               <option value='5000000000'>تا ۵ میلیارد</option>

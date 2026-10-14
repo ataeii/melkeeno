@@ -2,11 +2,13 @@ import connectDB from '@/config/database';
 import UserListing from '@/models/UserListing';
 import { getSessionUser } from '@/utils/getSessionUser';
 import { advertiserFor } from '@/lib/userListingSync';
+import { toEnglishDigits } from '@/lib/digits';
 
 const MAX_OWNER_LISTINGS = 3;
 
 export const dynamic = 'force-dynamic';
 
+const NUMERIC_FIELDS = ['areaM2', 'rooms', 'floor', 'totalFloors', 'yearBuilt', 'price', 'rent', 'deposit'];
 const REQUIRED_FIELDS = ['listingType', 'district', 'title', 'priceType'];
 
 // GET /api/user-listings — the current user's own submissions (any status)
@@ -35,6 +37,10 @@ export const POST = async (request) => {
     }
 
     const body = await request.json();
+    // Persian digits would fail Number casting; normalise defensively
+    for (const f of NUMERIC_FIELDS) {
+      if (typeof body[f] === 'string') body[f] = toEnglishDigits(body[f]).trim();
+    }
 
     for (const field of REQUIRED_FIELDS) {
       if (!body[field]) {
