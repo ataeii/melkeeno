@@ -135,6 +135,10 @@ const LoginPage = () => {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />
+              <p className='mt-2 text-xs leading-6 text-gray-500'>
+                پیامک کد تایید ممکن است با نام یا نشانی «ملکینو (melkeeno.ir)» برای شما ارسال شود.
+                ملکینو نام قبلی خانه‌داده است و پیامک از همین سایت است؛ کد را با خیال راحت وارد کنید.
+              </p>
             </div>
 
             {isNewUser && (
