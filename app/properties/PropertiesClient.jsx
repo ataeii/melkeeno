@@ -11,6 +11,7 @@ const SearchMap = dynamic(() => import('@/components/SearchMap'), { ssr: false }
 
 const FILTER_DEFAULTS = {
   listing_type: 'buy',
+  q: '', // free-text keyword search (title, description, district, advertiser)
   district: '',
   rooms: '',
   min_area: '',
@@ -29,7 +30,7 @@ const FILTER_DEFAULTS = {
 
 // Keys that count toward the "فیلترها (N)" badge -- listing_type and sort
 // are always "set" to something by design, so they don't count as refinements.
-const REFINEMENT_KEYS = ['district', 'rooms', 'min_area', 'min_price', 'max_price', 'amenities', 'market', 'advertiser'];
+const REFINEMENT_KEYS = ['q', 'district', 'rooms', 'min_area', 'min_price', 'max_price', 'amenities', 'market', 'advertiser'];
 
 const AMENITY_OPTIONS = [
   { key: 'parking', label: 'پارکینگ' },
@@ -50,6 +51,7 @@ const PAGE_SIZE = 30;
 // Filters -> API query params (shared by the page, map-points and load-more calls).
 const buildParams = (filters) => {
   const params = { listing_type: filters.listing_type || 'buy' };
+  if (filters.q) params.q = filters.q;
   if (filters.district) params.district = filters.district;
   if (filters.rooms === '4+') params.min_rooms = 4;
   else if (filters.rooms) params.rooms = filters.rooms;
@@ -84,6 +86,7 @@ const PropertiesClient = ({ initialListings = [], initialTotal = 0, initialDistr
   const [activeToken, setActiveToken] = useState(null);
   const [hoveredToken, setHoveredToken] = useState(null);
   const [filters, setFilters] = useState(FILTER_DEFAULTS);
+  const [qText, setQText] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [mobileView, setMobileView] = useState('list'); // 'list' | 'map' -- only used below the md breakpoint
   const [loading, setLoading] = useState(initialListings.length === 0);
@@ -207,6 +210,29 @@ const PropertiesClient = ({ initialListings = [], initialTotal = 0, initialDistr
     };
   }, [activeListing?.lat, activeListing?.lng]);
 
+  // ?q= / ?type= in the URL (links from the site-wide /search page) seed the filters once.
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const q = (sp.get('q') || '').slice(0, 80);
+    const type = sp.get('type');
+    if (!q && !type) return;
+    setQText(q);
+    setFilters((prev) => ({
+      ...prev,
+      q,
+      listing_type: ['buy', 'rent', 'short_term'].includes(type) ? type : prev.listing_type,
+    }));
+  }, []);
+
+  // Keyword box: applied after a short pause in typing so every keystroke doesn't hit the API.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = qText.trim();
+      setFilters((prev) => (prev.q === next ? prev : { ...prev, q: next }));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [qText]);
+
   const handleFilterChange = (key, value) => {
     setFilters((prev) => {
       const next = { ...prev, [key]: value };
@@ -227,6 +253,7 @@ const PropertiesClient = ({ initialListings = [], initialTotal = 0, initialDistr
   };
 
   const handleReset = () => {
+    setQText('');
     setFilters(FILTER_DEFAULTS);
   };
 
@@ -265,6 +292,17 @@ const PropertiesClient = ({ initialListings = [], initialTotal = 0, initialDistr
           filter always taking up a row. */}
       <div className='sticky top-0 z-20 bg-white shadow-md' dir='rtl'>
         <div className='px-4 py-3 flex flex-wrap items-center gap-2'>
+          {/* جستجوی کلیدواژه */}
+          <input
+            type='search'
+            value={qText}
+            onChange={(e) => setQText(e.target.value)}
+            maxLength={80}
+            placeholder='جستجو: محله، «نوساز»، «پارکینگ»، ...'
+            aria-label='جستجوی آگهی‌ها با کلیدواژه'
+            className='border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-64'
+          />
+
           {/* نوع */}
           <select
             className={selectClass}

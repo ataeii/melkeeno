@@ -15,6 +15,7 @@ export default function robots() {
         '/api/school-reviews',
       ],
       disallow: [
+        '/search',
         '/properties/add',
         '/properties/sell',
         '/properties/*/edit',

@@ -14,6 +14,7 @@ import logoIcon from '@/public/images/logo-icon.png';
 // PRIMARY_LINKS inline + MORE_LINKS under a "بیشتر" dropdown, since 11 tabs
 // don't fit one row even with horizontal scroll).
 const PRIMARY_LINKS = [
+  { href: '/search', label: '🔍 جستجو' },
   { href: '/properties', label: 'آگهی‌ها' },
   { href: '/family-finder', label: 'پیشنهاد محله' },
   { href: '/articles', label: 'مقالات' },
