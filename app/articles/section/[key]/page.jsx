@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import connectDB from '@/config/database';
 import Article from '@/models/Article';
 import ArticleCard from '@/components/ArticleCard';
+import ArticleSearchBox from '@/components/ArticleSearchBox';
 import { pageMeta } from '@/lib/seo';
 import { SECTIONS, sectionByKey, sectionOf, tagLabel } from '@/lib/articleSections';
 
@@ -51,7 +52,8 @@ const SectionPage = async ({ params, searchParams }) => {
       <h1 className='text-2xl font-extrabold text-gray-800 mb-2'>
         <span className='ml-1'>{section.emoji}</span> {section.label}
       </h1>
-      <p className='text-gray-500 text-sm mb-5'>{section.description}</p>
+      <p className='text-gray-500 text-sm mb-4'>{section.description}</p>
+      <ArticleSearchBox className='mb-5' />
 
       {tags.length > 1 && (
         <div className='flex flex-wrap gap-2 mb-6'>

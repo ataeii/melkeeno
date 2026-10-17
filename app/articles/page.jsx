@@ -4,6 +4,8 @@ import Article from '@/models/Article';
 import ArticleCard from '@/components/ArticleCard';
 import { pageMeta } from '@/lib/seo';
 import { SECTIONS, sectionOf } from '@/lib/articleSections';
+import ArticleSearchBox from '@/components/ArticleSearchBox';
+import { parseQuery, articleSearchFilter, rankArticles } from '@/lib/articleSearch';
 
 // Without this, Next statically renders the page at build time and caches
 // whatever the DB returned then -- fine for code, wrong for content that's
@@ -29,9 +31,41 @@ const getPublishedArticles = async () => {
   return JSON.parse(JSON.stringify(articles));
 };
 
+// Keyword search (?q=): title, excerpt and body, all terms must match.
+// Result pages are noindex -- thin, infinite-variant pages are not for Google.
+const SearchResults = async ({ q, terms }) => {
+  await connectDB();
+  const found = await Article.find(articleSearchFilter(terms))
+    .select('title slug excerpt category coverEmoji createdAt pinned section')
+    .sort({ createdAt: -1 })
+    .limit(200)
+    .lean();
+  const results = rankArticles(JSON.parse(JSON.stringify(found)), terms).slice(0, 60);
+  return (
+    <section dir='rtl' className='max-w-4xl mx-auto px-4 py-8'>
+      <meta name='robots' content='noindex,follow' />
+      <Link href='/articles' className='text-blue-600 text-sm font-semibold mb-4 inline-block'>
+        → همه‌ی بخش‌های مقالات
+      </Link>
+      <h1 className='text-xl font-extrabold text-gray-800 mb-4'>جستجوی مقاله‌ها</h1>
+      <ArticleSearchBox defaultValue={q} className='mb-5' />
+      <p className='text-sm text-gray-500 mb-5'>
+        {results.length ? `${toFa(results.length)} مقاله برای «${q}» پیدا شد.` : `مقاله‌ای برای «${q}» پیدا نشد. عبارت کوتاه‌تر یا نام محله را امتحان کنید.`}
+      </p>
+      <div className='grid sm:grid-cols-2 gap-4'>
+        {results.map((a) => (
+          <ArticleCard key={a.slug} a={a} />
+        ))}
+      </div>
+    </section>
+  );
+};
+
 // Sections come first (user's request, 2026-09-30); then pinned articles,
 // then the newest articles across all sections.
-const ArticlesPage = async () => {
+const ArticlesPage = async ({ searchParams }) => {
+  const terms = parseQuery(searchParams?.q);
+  if (terms.length) return <SearchResults q={terms.join(' ')} terms={terms} />;
   const articles = await getPublishedArticles();
   const bySection = Object.fromEntries(SECTIONS.map((s) => [s.key, []]));
   for (const a of articles) bySection[sectionOf(a)].push(a);
@@ -41,7 +75,8 @@ const ArticlesPage = async () => {
   return (
     <section dir='rtl' className='max-w-4xl mx-auto px-4 py-8'>
       <h1 className='text-2xl font-extrabold text-gray-800 mb-2'>مقالات</h1>
-      <p className='text-gray-500 text-sm mb-6'>یکی از بخش‌ها را انتخاب کنید، یا تازه‌ترین مقاله‌ها را در پایین ببینید.</p>
+      <p className='text-gray-500 text-sm mb-4'>یکی از بخش‌ها را انتخاب کنید، در مقاله‌ها جستجو کنید، یا تازه‌ترین‌ها را در پایین ببینید.</p>
+      <ArticleSearchBox className='mb-6' />
 
       <div className='grid sm:grid-cols-2 gap-4 mb-10'>
         {SECTIONS.map((s) => (
