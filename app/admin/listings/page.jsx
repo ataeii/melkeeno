@@ -91,7 +91,7 @@ const AdminListingsPage = () => {
                   مشاهده رسید پرداخت
                 </a>
               ) : (
-                <span className='text-red-500'>بدون رسید پرداخت</span>
+                <span className='text-gray-500'>بدون رسید (دوره‌ی رایگان، یا ثبت‌شده پیش از آن)</span>
               )}
               {l.expiresAt && (
                 <span className='text-gray-500'> · انقضا: {new Date(l.expiresAt).toLocaleDateString('fa-IR')}</span>

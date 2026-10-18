@@ -3,6 +3,7 @@ import UserListing from '@/models/UserListing';
 import { getSessionUser } from '@/utils/getSessionUser';
 import { advertiserFor } from '@/lib/userListingSync';
 import { toEnglishDigits } from '@/lib/digits';
+import { listingIsFree } from '@/lib/listingPayment';
 
 const MAX_OWNER_LISTINGS = 3;
 
@@ -38,12 +39,17 @@ export const POST = async (request) => {
 
     const body = await request.json();
     for (const f of ['status', 'publishedAt', 'expiresAt', 'receiptAt']) delete body[f];
-    if (
-      typeof body.receiptData !== 'string' ||
-      !/^data:image\/(jpeg|png|webp);base64,/.test(body.receiptData) ||
-      body.receiptData.length > 3_000_000
-    ) {
-      return new Response(JSON.stringify({ message: 'تصویر رسید پرداخت الزامی است' }), { status: 400 });
+    // During the free-launch period (lib/listingPayment.js) no receipt is needed.
+    const free = listingIsFree();
+    const validReceipt =
+      typeof body.receiptData === 'string' &&
+      /^data:image\/(jpeg|png|webp);base64,/.test(body.receiptData) &&
+      body.receiptData.length <= 3_000_000;
+    if (!validReceipt) {
+      if (!free) {
+        return new Response(JSON.stringify({ message: 'تصویر رسید پرداخت الزامی است' }), { status: 400 });
+      }
+      delete body.receiptData;
     }
     // Persian digits would fail Number casting; normalise defensively
     for (const f of NUMERIC_FIELDS) {
@@ -82,7 +88,7 @@ export const POST = async (request) => {
     const listing = await UserListing.create({
       ...body,
       sellerType: adv.type === 'office' ? 'agent' : 'owner',
-      receiptAt: new Date(),
+      receiptAt: validReceipt ? new Date() : undefined,
       userId: sessionUser.userId,
       phone: sessionUser.user.phone,
       status: 'pending',

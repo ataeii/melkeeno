@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'react-toastify';
 import { fetchMeta } from '@/lib/api';
 import { toEnglishDigits } from '@/lib/digits';
-import { PAYMENT, LISTING_DAYS } from '@/lib/listingPayment';
+import { PAYMENT, LISTING_DAYS, listingIsFree, freeUntilDate } from '@/lib/listingPayment';
 
 const LocationPicker = dynamic(() => import('@/components/LocationPicker'), { ssr: false });
 
@@ -71,6 +71,7 @@ const SellPage = () => {
   };
 
   const [receipt, setReceipt] = useState(null); // compressed JPEG data URL
+  const free = listingIsFree(); // free-launch period: no payment box, no receipt
 
   // Screenshots/photos of receipts can be several MB; shrink before upload.
   const pickReceipt = (e) => {
@@ -111,7 +112,7 @@ const SellPage = () => {
       return;
     }
 
-    if (!receipt) {
+    if (!free && !receipt) {
       toast.error('تصویر رسید پرداخت را بارگذاری کنید');
       return;
     }
@@ -120,7 +121,7 @@ const SellPage = () => {
     try {
       const payload = {
         ...form,
-        receiptData: receipt,
+        receiptData: free ? undefined : receipt,
         areaM2: form.areaM2 ? Number(form.areaM2) : undefined,
         rooms: form.rooms ? Number(form.rooms) : undefined,
         floor: form.floor !== '' ? Number(form.floor) : undefined,
@@ -366,7 +367,16 @@ const SellPage = () => {
           <textarea value={form.notes} onChange={set('notes')} rows={4} className={inputClass} />
         </div>
 
-        {/* Payment */}
+        {/* Payment (hidden during the free-launch period) */}
+        {free ? (
+          <div className='rounded-xl border border-green-200 bg-green-50 p-4 text-sm leading-7 text-gray-700'>
+            <p className='font-bold text-gray-800 mb-1'>انتشار آگهی در دوره‌ی راه‌اندازی رایگان است</p>
+            <p>
+              آگهی پس از تایید، به مدت {LISTING_DAYS.toLocaleString('fa-IR')} روز در سایت نمایش داده می‌شود.
+              {freeUntilDate() && ` این پیشنهاد تا ${freeUntilDate().toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' })} معتبر است.`}
+            </p>
+          </div>
+        ) : (
         <div className='rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-gray-700'>
           <p className='font-bold text-gray-800 mb-1'>پرداخت هزینه‌ی انتشار</p>
           <p>
@@ -382,6 +392,7 @@ const SellPage = () => {
           <input type='file' accept='image/*' onChange={pickReceipt} className='block w-full text-sm' />
           {receipt && <img src={receipt} alt='رسید' className='mt-2 max-h-48 rounded border' />}
         </div>
+        )}
 
         <button
           type='submit'
