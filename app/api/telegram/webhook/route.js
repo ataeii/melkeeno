@@ -2,6 +2,7 @@ import { sendTelegramMessage, sendTelegramPhoto, answerCallbackQuery } from '@/l
 import { fetchListings } from '@/lib/api';
 import connectDB from '@/config/database';
 import SavedSearch from '@/models/SavedSearch';
+import User from '@/models/User';
 
 export const dynamic = 'force-dynamic';
 
@@ -174,6 +175,27 @@ async function cancelSearch(chatId, id) {
 async function handleMessage(message) {
   const chatId = message.chat.id;
   const text = (message.text || '').trim();
+
+  // Deep link from the website: /start link_<token> ties this chat to the
+  // logged-in user who generated the token (30-minute, single-use).
+  const linkMatch = text.match(/^\/start link_([a-f0-9]{32})$/);
+  if (linkMatch) {
+    await connectDB();
+    const user = await User.findOne({ telegramLinkToken: linkMatch[1], telegramLinkExpires: { $gt: new Date() } });
+    if (!user) {
+      await sendTelegramMessage(chatId, 'این لینک منقضی شده است. از سایت دوباره «اتصال تلگرام» را بزنید.');
+      return;
+    }
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { telegramChatId: String(chatId) }, $unset: { telegramLinkToken: 1, telegramLinkExpires: 1 } }
+    );
+    await sendTelegramMessage(
+      chatId,
+      'تلگرام شما به خانه‌داده وصل شد ✅\nاز این پس برای جستجوهای ذخیره‌شده‌ی شما، همین‌جا خبر آگهی‌های جدید را می‌فرستیم.'
+    );
+    return;
+  }
 
   if (text === '/start' || text === '/search') {
     await sendTelegramMessage(chatId, 'به ربات خانه‌داده خوش آمدید 🏠\nبرای جستجوی آگهی، یک منطقه را انتخاب کنید:', {

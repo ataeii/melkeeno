@@ -10,10 +10,15 @@ import { Schema, model, models } from 'mongoose';
 // reliable signal, not a date comparison.
 const SavedSearchSchema = new Schema(
   {
-    chatId: { type: String, required: true },
+    // Telegram-bot searches carry chatId only. Searches saved on the website
+    // carry userId + filters and are delivered to that user's linked channels
+    // (Web Push subscriptions and/or their linked Telegram chat).
+    chatId: String,
+    userId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    filters: Schema.Types.Mixed, // the /properties filter params (listing_type, q, district, ...)
     listingType: { type: String, default: 'buy' },
     district: String, // exact scraper district string, or null for "همه مناطق"
-    districtLabel: { type: String, required: true }, // display label shown back to the user
+    districtLabel: { type: String, required: true }, // display label shown back to the user (site searches: a summary of the filters)
     rooms: Number, // exact room count, or null
     minRooms: Number, // "3+ خواب" case
     notifiedTokens: { type: [String], default: [] },

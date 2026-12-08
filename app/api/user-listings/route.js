@@ -3,7 +3,7 @@ import UserListing from '@/models/UserListing';
 import { getSessionUser } from '@/utils/getSessionUser';
 import { advertiserFor } from '@/lib/userListingSync';
 import { toEnglishDigits } from '@/lib/digits';
-import { listingIsFree } from '@/lib/listingPayment';
+import { listingIsFree, LISTING_PRICE_TOMAN } from '@/lib/listingPayment';
 
 const MAX_OWNER_LISTINGS = 3;
 
@@ -38,18 +38,13 @@ export const POST = async (request) => {
     }
 
     const body = await request.json();
-    for (const f of ['status', 'publishedAt', 'expiresAt', 'receiptAt']) delete body[f];
-    // During the free-launch period (lib/listingPayment.js) no receipt is needed.
+    for (const f of ['status', 'publishedAt', 'expiresAt', 'receiptAt', 'receiptData']) delete body[f];
+    // During the free-launch period (lib/listingPayment.js) listings are free and
+    // wait for admin approval; otherwise they start unpaid and the gateway
+    // callback publishes them.
     const free = listingIsFree();
-    const validReceipt =
-      typeof body.receiptData === 'string' &&
-      /^data:image\/(jpeg|png|webp);base64,/.test(body.receiptData) &&
-      body.receiptData.length <= 3_000_000;
-    if (!validReceipt) {
-      if (!free) {
-        return new Response(JSON.stringify({ message: 'تصویر رسید پرداخت الزامی است' }), { status: 400 });
-      }
-      delete body.receiptData;
+    if (!free && !LISTING_PRICE_TOMAN) {
+      return new Response(JSON.stringify({ message: 'پرداخت آنلاین هنوز فعال نیست' }), { status: 503 });
     }
     // Persian digits would fail Number casting; normalise defensively
     for (const f of NUMERIC_FIELDS) {
@@ -88,10 +83,9 @@ export const POST = async (request) => {
     const listing = await UserListing.create({
       ...body,
       sellerType: adv.type === 'office' ? 'agent' : 'owner',
-      receiptAt: validReceipt ? new Date() : undefined,
       userId: sessionUser.userId,
       phone: sessionUser.user.phone,
-      status: 'pending',
+      status: free ? 'pending' : 'unpaid',
     });
 
     return new Response(JSON.stringify({ id: listing._id, status: listing.status }), { status: 201 });

@@ -2,8 +2,10 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import Spinner from '@/components/Spinner';
+import AdminFilterTabs from '@/components/AdminFilterTabs';
 
 const STATUS_BADGE = {
+  unpaid: { label: 'پرداخت‌نشده', className: 'bg-gray-100 text-gray-600' },
   pending: { label: 'در انتظار بررسی', className: 'bg-amber-100 text-amber-800' },
   approved: { label: 'تایید‌شده', className: 'bg-green-100 text-green-700' },
   rejected: { label: 'رد شده', className: 'bg-red-100 text-red-600' },
@@ -17,6 +19,7 @@ const AdminListingsPage = () => {
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [actingId, setActingId] = useState(null);
+  const [filter, setFilter] = useState('pending');
 
   const load = () => {
     setLoading(true);
@@ -62,12 +65,20 @@ const AdminListingsPage = () => {
     );
   }
 
+  const shown = filter === 'all' ? listings : listings.filter((l) => l.status === filter);
+
   return (
     <section dir='rtl' className='max-w-3xl mx-auto px-4 py-8'>
       <h1 className='text-2xl font-extrabold text-navy-800 mb-6'>بررسی آگهی‌ها</h1>
+      <AdminFilterTabs
+        tabs={['pending', 'approved', 'rejected', 'unpaid', 'expired'].map((k) => ({ key: k, label: STATUS_BADGE[k].label }))}
+        rows={listings}
+        value={filter}
+        onChange={setFilter}
+      />
       <div className='flex flex-col gap-3'>
-        {listings.length === 0 && <p className='text-gray-400 text-sm'>هیچ آگهی‌ای ثبت نشده است.</p>}
-        {listings.map((l) => (
+        {shown.length === 0 && <p className='text-gray-400 text-sm'>آگهی‌ای در این دسته نیست.</p>}
+        {shown.map((l) => (
           <div key={l._id} className='bg-white rounded-xl border border-gray-100 shadow-sm p-4'>
             <div className='flex items-center justify-between mb-2'>
               <span className='font-bold text-gray-800'>{l.title}</span>

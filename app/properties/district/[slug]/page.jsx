@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AgentPromo from '@/components/AgentPromo';
 import { fetchRentDistricts } from '@/lib/api';
 import { rentPagePath } from '@/lib/rentPages';
 import { notFound } from 'next/navigation';
@@ -95,6 +96,7 @@ const DistrictPage = async ({ params }) => {
       </Link>
 
       <h1 className='text-2xl font-extrabold text-gray-800 mb-2'>خرید و اجاره ملک در {neighborhood.label}</h1>
+      <AgentPromo className='mb-4' query={`خانه در ${neighborhood.label}`} title={`دنبال خانه در ${neighborhood.label} هستی؟ به خانه‌یار بگو`} />
       {rentPage && (
         <Link href={rentPagePath(rentPage.district)} className='inline-block mb-3 text-sm text-blue-700 font-semibold hover:underline'>
           همه‌ی {rentPage.count.toLocaleString('fa-IR')} آگهی اجاره‌ی آپارتمان در {neighborhood.label} ←

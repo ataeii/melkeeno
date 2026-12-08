@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, useCallback, useMemo } from 'react';
+import { useRef, useState, useCallback, useMemo, useEffect } from 'react';
 import Map, { Marker, Popup, Source, Layer } from 'react-map-gl/maplibre';
 import { houseSummary } from '@/lib/houseSummary';
 import { advertiserBadge, BADGE_COLOR } from '@/lib/advertiser';
@@ -61,8 +61,11 @@ const SearchMap = ({
   hoveredToken,
   onMarkerHover,
   colorMode = 'price', // 'price' (cheapest->priciest) | 'market' (below/near/above market)
+  bigDots = false, // larger dots, for small result sets
+  fitToPoints = false, // zoom to show every point (small result sets, e.g. the AI shortlist)
 }) => {
   const mapRef = useRef(null);
+  const [mapReady, setMapReady] = useState(false);
 
   const handleMarkerClick = useCallback(
     (listing) => {
@@ -98,6 +101,16 @@ const SearchMap = ({
     () => points.filter((l) => l.lat && l.lng && !isNaN(parseFloat(l.lat)) && !isNaN(parseFloat(l.lng))),
     [points]
   );
+
+  useEffect(() => {
+    if (!fitToPoints || !mapReady || !mapRef.current || validListings.length === 0) return;
+    const lngs = validListings.map((l) => parseFloat(l.lng));
+    const lats = validListings.map((l) => parseFloat(l.lat));
+    mapRef.current.fitBounds(
+      [[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
+      { padding: 50, maxZoom: 14.5, duration: 600 }
+    );
+  }, [fitToPoints, mapReady, validListings]);
 
   // Rank-based position (0 = cheapest, 1 = priciest) within each listing type,
   // so a few outliers don't wash every other marker to the same shade.
@@ -302,6 +315,7 @@ const SearchMap = ({
       }}
       style={{ width: '100%', height: '100%' }}
       mapStyle='https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+      onLoad={() => setMapReady(true)}
       interactiveLayerIds={['pts-circles']}
       onClick={handleMapClick}
       onMouseMove={handleMapMove}
@@ -314,7 +328,9 @@ const SearchMap = ({
           type='circle'
           paint={{
             'circle-color': ['get', 'c'],
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 3, 12, 5, 15, 9],
+            'circle-radius': bigDots
+              ? ['interpolate', ['linear'], ['zoom'], 9, 7, 12, 9, 15, 13]
+              : ['interpolate', ['linear'], ['zoom'], 9, 3, 12, 5, 15, 9],
             'circle-stroke-color': '#ffffff',
             'circle-stroke-width': 1.5,
             'circle-opacity': ['get', 'o'],

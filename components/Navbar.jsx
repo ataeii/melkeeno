@@ -14,6 +14,7 @@ import logoIcon from '@/public/images/logo-icon.png';
 // PRIMARY_LINKS inline + MORE_LINKS under a "بیشتر" dropdown, since 11 tabs
 // don't fit one row even with horizontal scroll).
 const PRIMARY_LINKS = [
+  { href: '/assistant', label: '✨ خانه‌یار' },
   { href: '/search', label: '🔍 جستجو' },
   { href: '/properties', label: 'آگهی‌ها' },
   { href: '/family-finder', label: 'پیشنهاد محله' },
@@ -126,6 +127,12 @@ const Navbar = () => {
                     ثبت آگهی
                   </Link>
                   <Link
+                    href='/profile/alerts'
+                    className='text-gray-600 hover:text-blue-600 text-sm font-semibold transition-colors whitespace-nowrap'
+                  >
+                    🔔 اعلان‌ها
+                  </Link>
+                  <Link
                     href='/profile'
                     className='text-gray-600 hover:text-blue-600 text-sm font-semibold transition-colors whitespace-nowrap'
                   >
@@ -188,6 +195,13 @@ const Navbar = () => {
                     className='block rounded-lg px-3 py-2 text-base font-semibold bg-blue-600 text-white text-center'
                   >
                     ثبت آگهی
+                  </Link>
+                  <Link
+                    href='/profile/alerts'
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className='text-gray-600 block rounded-lg px-3 py-2 text-base font-semibold hover:bg-blue-50 hover:text-blue-600'
+                  >
+                    🔔 جستجوهای ذخیره‌شده و اعلان‌ها
                   </Link>
                   <Link
                     href='/profile'

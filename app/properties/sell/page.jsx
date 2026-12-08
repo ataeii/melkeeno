@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'react-toastify';
 import { fetchMeta } from '@/lib/api';
 import { toEnglishDigits } from '@/lib/digits';
-import { PAYMENT, LISTING_DAYS, listingIsFree, freeUntilDate } from '@/lib/listingPayment';
+import { LISTING_PRICE_TOMAN, LISTING_DAYS, listingIsFree, freeUntilDate } from '@/lib/listingPayment';
 
 const LocationPicker = dynamic(() => import('@/components/LocationPicker'), { ssr: false });
 
@@ -70,32 +70,7 @@ const SellPage = () => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const [receipt, setReceipt] = useState(null); // compressed JPEG data URL
-  const free = listingIsFree(); // free-launch period: no payment box, no receipt
-
-  // Screenshots/photos of receipts can be several MB; shrink before upload.
-  const pickReceipt = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('رسید را به صورت تصویر (عکس یا اسکرین‌شات) بارگذاری کنید');
-      e.target.value = '';
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * scale);
-      c.height = Math.round(img.height * scale);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      setReceipt(c.toDataURL('image/jpeg', 0.8));
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => toast.error('خواندن تصویر ممکن نشد');
-    img.src = url;
-  };
+  const free = listingIsFree(); // free-launch period: no payment, admin approves
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -112,16 +87,10 @@ const SellPage = () => {
       return;
     }
 
-    if (!free && !receipt) {
-      toast.error('تصویر رسید پرداخت را بارگذاری کنید');
-      return;
-    }
-
     setSubmitting(true);
     try {
       const payload = {
         ...form,
-        receiptData: free ? undefined : receipt,
         areaM2: form.areaM2 ? Number(form.areaM2) : undefined,
         rooms: form.rooms ? Number(form.rooms) : undefined,
         floor: form.floor !== '' ? Number(form.floor) : undefined,
@@ -147,6 +116,21 @@ const SellPage = () => {
         return;
       }
 
+      if (!free) {
+        // Hand over to the bank; the callback publishes the listing once paid.
+        const pay = await fetch('/api/payments/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'listing', listingId: data.id }),
+        });
+        const pj = await pay.json();
+        if (!pay.ok) {
+          toast.error(pj.message || 'اتصال به درگاه پرداخت ممکن نشد');
+          return;
+        }
+        window.location.href = pj.url;
+        return;
+      }
       toast.success('آگهی شما ثبت شد و پس از بررسی منتشر می‌شود');
       router.push('/');
     } catch (error) {
@@ -380,17 +364,10 @@ const SellPage = () => {
         <div className='rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-gray-700'>
           <p className='font-bold text-gray-800 mb-1'>پرداخت هزینه‌ی انتشار</p>
           <p>
-            آگهی پس از تایید، به مدت {LISTING_DAYS.toLocaleString('fa-IR')} روز در سایت نمایش داده می‌شود.
-            لطفاً هزینه را به کارت زیر واریز و تصویر رسید را بارگذاری کنید.
+            آگهی به مدت {LISTING_DAYS.toLocaleString('fa-IR')} روز در سایت نمایش داده می‌شود.
+            {LISTING_PRICE_TOMAN > 0 && <> هزینه: <b>{LISTING_PRICE_TOMAN.toLocaleString('fa-IR')} تومان</b>. </>}
+            با زدن دکمه‌ی زیر به درگاه پرداخت امن منتقل می‌شوید و آگهی بلافاصله پس از پرداخت منتشر می‌شود.
           </p>
-          <p className='mt-2'>
-            شماره کارت ({PAYMENT.bank}):{' '}
-            <span dir='ltr' className='font-mono font-bold select-all'>{PAYMENT.card.replace(/(\d{4})(?=\d)/g, '$1 ')}</span>
-          </p>
-          <p>به نام: {PAYMENT.holder}</p>
-          <label className={`${labelClass} mt-3`}>تصویر رسید پرداخت (الزامی)</label>
-          <input type='file' accept='image/*' onChange={pickReceipt} className='block w-full text-sm' />
-          {receipt && <img src={receipt} alt='رسید' className='mt-2 max-h-48 rounded border' />}
         </div>
         )}
 
@@ -399,7 +376,7 @@ const SellPage = () => {
           disabled={submitting}
           className='w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-3 rounded-lg transition-colors'
         >
-          {submitting ? 'در حال ثبت...' : 'ثبت آگهی'}
+          {submitting ? 'در حال ثبت...' : free ? 'ثبت آگهی' : 'ثبت آگهی و پرداخت'}
         </button>
       </form>
     </section>

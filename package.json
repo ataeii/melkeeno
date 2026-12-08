@@ -24,7 +24,8 @@
     "react-photoswipe-gallery": "^3.0.1",
     "react-share": "^5.1.0",
     "react-spinners": "^0.13.8",
-    "react-toastify": "^10.0.4"
+    "react-toastify": "^10.0.4",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
     "autoprefixer": "^10.0.1",

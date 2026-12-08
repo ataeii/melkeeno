@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AgentPromo from '@/components/AgentPromo';
 import { notFound } from 'next/navigation';
 import PropertyCard from '@/components/PropertyCard';
 import PlaceContext from '@/components/PlaceContext';
@@ -98,6 +99,7 @@ const RentDistrictPage = async ({ params }) => {
         → اجاره آپارتمان در محله‌های دیگر تهران
       </Link>
       <h1 className='text-2xl font-extrabold text-gray-800 mb-3'>اجاره آپارتمان در {district}</h1>
+      <AgentPromo className='mb-4' query={`اجاره آپارتمان در ${district}`} title={`دنبال اجاره در ${district} هستی؟ به خانه‌یار بگو`} />
       <div className='bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6 text-sm text-gray-700 leading-7'>
         {intro.map((line, i) => (
           <p key={i}>{line}</p>

@@ -1,12 +1,15 @@
 import Hero from '@/components/Hero';
+import AgentHero from '@/components/AgentHero';
+import AgentSeoContent from '@/components/AgentSeoContent';
 import FeaturedProperties from '@/components/FeaturedProperties';
 import HomeProperties from '@/components/HomeProperties';
 import { pageMeta } from '@/lib/seo';
 
 export const metadata = pageMeta({
-  title: 'خانه‌داده | اطلاعات املاک برای هر خانواده — خرید و اجاره ملک در تهران',
+  title: 'خانه‌داده | خانه‌یار، دستیار هوش مصنوعی جستجوی خانه — خرید و اجاره ملک در تهران',
   description:
-    'آگهی‌های خرید، فروش و اجاره آپارتمان در تهران با تحلیل قیمت منصفانه، راهنمای محله‌ها و امکانات اطراف هر خانه — در خانه‌داده.',
+    'خانه‌یار، ایجنت جستجوی خانه با هوش مصنوعی: بنویسید چه خانه‌ای می‌خواهید تا ۱۰ ملک مناسب را نشانتان دهد. آگهی‌های خرید و اجاره‌ی آپارتمان در تهران با تحلیل قیمت منصفانه و راهنمای محله‌ها — خانه‌داده.',
+  keywords: 'دستیار هوش مصنوعی, جستجوی خانه, ایجنت جستجوی خانه, خانه‌یاب با هوش مصنوعی, دستیار خانه‌یاب هوش مصنوعی, املاکی با هوش مصنوعی, خرید و اجاره آپارتمان تهران',
   path: '/',
 });
 
@@ -18,7 +21,9 @@ export const revalidate = 300;
 const HomePage = () => {
   return (
     <>
+      <AgentHero />
       <Hero />
+      <AgentSeoContent />
       <FeaturedProperties />
       <HomeProperties />
     </>

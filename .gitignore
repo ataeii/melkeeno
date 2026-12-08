@@ -38,3 +38,5 @@ next-env.d.ts
 
 # unused static reference/mockup files from the original template
 /_theme_files
+
+/melkeeno-prod/

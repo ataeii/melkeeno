@@ -3,7 +3,7 @@
 // cloud routine, since that approach silently failed for the daily article
 // job previously).
 //
-// Source: price.forsatnet.ir -- a stable, same-URL-every-day price table
+// Source: our own scraper API (see below); forsatnet is no longer used.
 // sourced from the construction materials sellers' union (اتحادیه صنف
 // فروشندگان مصالح ساختمانی), not a one-off news article. Two pages: the
 // general construction-materials page (cement/gypsum/brick/block) and the
@@ -38,83 +38,37 @@ const MaterialPriceSchema = new mongoose.Schema(
 );
 const MaterialPrice = mongoose.models.MaterialPrice || mongoose.model('MaterialPrice', MaterialPriceSchema);
 
-const CONSTRUCTION_URL = 'https://price.forsatnet.ir/construction-materials.html';
-const STEEL_URL = 'https://price.forsatnet.ir/steel-price.html';
+// price.forsatnet.ir stopped publishing prices in Oct 2026 ("coming soon" pages), so this job
+// now derives the headline prices from our own seller-comparison data (scraper API,
+// table material_offers, refreshed daily at 03:30 UTC by update_material_offers.py).
+// Per category we publish the best-covered items at their MEDIAN price across sellers
+// (the median is robust to the odd wholesale/stale outlier).
+const SCRAPER_API = process.env.SCRAPER_API_URL || 'http://localhost:8000';
+const CATEGORIES = ['cement', 'gypsum', 'brick', 'block', 'rebar'];
+const PER_CATEGORY = 6;
+const MIN_SELLERS = 3;
 
-const CATEGORY_KEYWORDS = [
-  ['سیمان', 'cement'],
-  ['گچ', 'gypsum'],
-  ['آجر', 'brick'],
-  ['بلوک', 'block'],
-];
-
-function parsePrice(raw) {
-  const digits = raw.replace(/[^\d]/g, '');
-  return digits ? parseInt(digits, 10) : 0;
-}
-
-function parseTableRows(html) {
-  const tableMatch = html.match(/<table id="price"[\s\S]*?<\/table>/);
-  if (!tableMatch) return [];
-  const rows = tableMatch[0].match(/<tr[\s\S]*?<\/tr>/g) || [];
-  return rows.map((row) => {
-    const cells = row.match(/<t[dh][^>]*>[\s\S]*?<\/t[dh]>/g) || [];
-    return cells.map((c) =>
-      c
-        .replace(/<[^>]+>/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-    );
-  });
-}
-
-async function fetchHtml(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+async function fetchJson(url) {
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`Fetch failed for ${url}: ${res.status}`);
-  return res.text();
+  return res.json();
 }
 
-async function scrapeConstructionMaterials(fetchedAt) {
-  const html = await fetchHtml(CONSTRUCTION_URL);
-  const rows = parseTableRows(html);
-  const items = [];
-  for (const cells of rows) {
-    const [title, spec, priceRaw] = cells;
-    if (!title || !priceRaw) continue;
-    // Exclude adhesives/cleaners/etc. that merely mention a material in
-    // passing (e.g. "چسب ... آجرنما" -- brick-facing adhesive, not brick).
-    if (/چسب|پاک کننده|درزگیر|عایق/.test(title)) continue;
-    const match = CATEGORY_KEYWORDS.find(([kw]) => title.includes(kw));
-    if (!match) continue;
-    items.push({
-      category: match[1],
-      name: title,
-      spec: spec || '',
-      price: parsePrice(priceRaw),
-      sourceUrl: CONSTRUCTION_URL,
-      fetchedAt,
-    });
+async function scrapeCategory(category, fetchedAt) {
+  const data = await fetchJson(`${SCRAPER_API}/api/materials/${category}?min_sellers=${MIN_SELLERS}&limit=${PER_CATEGORY}`);
+  let list = data.items || [];
+  if (list.length < 3) {
+    // Thin coverage (e.g. brick): relax to 2 sellers rather than show an empty category.
+    list = (await fetchJson(`${SCRAPER_API}/api/materials/${category}?min_sellers=2&limit=${PER_CATEGORY}`)).items || [];
   }
-  return items;
-}
-
-async function scrapeRebar(fetchedAt) {
-  const html = await fetchHtml(STEEL_URL);
-  const rows = parseTableRows(html);
-  const items = [];
-  for (const cells of rows) {
-    const [title, priceRaw] = cells;
-    if (!title || !priceRaw || !title.includes('میلگرد')) continue;
-    items.push({
-      category: 'rebar',
-      name: title,
-      spec: '',
-      price: parsePrice(priceRaw),
-      sourceUrl: STEEL_URL,
-      fetchedAt,
-    });
-  }
-  return items;
+  return list.slice(0, PER_CATEGORY).map((it) => ({
+    category,
+    name: it.label,
+    spec: `${it.unit_label} · میانه‌ی ${it.n_sellers} فروشنده`,
+    price: it.median_price,
+    sourceUrl: `https://khanedade.ir/materials/${category}/${encodeURIComponent(it.key)}`,
+    fetchedAt,
+  }));
 }
 
 async function main() {
@@ -122,14 +76,10 @@ async function main() {
   console.log(`[${new Date().toISOString()}] starting material price update`);
 
   const fetchedAt = new Date();
-  const [materials, rebar] = await Promise.all([
-    scrapeConstructionMaterials(fetchedAt),
-    scrapeRebar(fetchedAt),
-  ]);
-  const items = [...materials, ...rebar];
+  const items = (await Promise.all(CATEGORIES.map((c) => scrapeCategory(c, fetchedAt)))).flat();
 
   if (items.length === 0) {
-    throw new Error('Scrape produced zero items -- source page structure likely changed, aborting without touching DB');
+    throw new Error('Scrape produced zero items -- comparison API returned nothing, aborting without touching DB');
   }
 
   const counts = items.reduce((acc, i) => {

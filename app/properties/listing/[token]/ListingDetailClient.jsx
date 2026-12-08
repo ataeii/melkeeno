@@ -45,6 +45,8 @@ const AMENITY_LABELS = {
 // external Divar/Kilid link. That external link stays here too (small,
 // secondary, near the bottom) for anyone who wants to verify the original
 // posting, but everything a visitor actually needs is now on khanedade.ir.
+import AgentPromo from '@/components/AgentPromo';
+
 const ListingDetailClient = ({ initialProperty, initialSimilar = [] }) => {
   const { token } = useParams();
   const [property, setProperty] = useState(initialProperty || null);
@@ -342,6 +344,12 @@ const ListingDetailClient = ({ initialProperty, initialSimilar = [] }) => {
           <NearbyPlacesPanel lat={property.lat} lng={property.lng} title='خدمات و اماکن نزدیک به این ملک' />
         </div>
       )}
+
+      <AgentPromo
+        className='mt-8'
+        query={`${property.listing_type === 'rent' ? 'اجاره' : 'خرید'} ${property.rooms > 0 ? property.rooms + ' خوابه ' : ''}در ${property.district || 'تهران'}`}
+        title='این ملک دقیقاً چیزی نیست که می‌خواستی؟ به خانه‌یار بگو'
+      />
 
       {similar.length > 0 && (
         <div className='mt-8'>

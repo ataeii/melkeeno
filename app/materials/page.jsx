@@ -156,7 +156,7 @@ const MaterialsPage = async () => {
       </div>
 
       <p className='text-gray-400 text-xs mt-6'>
-        منبع قیمت‌ها: قیمت مصالح ساختمانی و آهن‌آلات، فرصت امروز (price.forsatnet.ir)
+        منبع قیمت‌ها: میانه‌ی قیمت فروشندگان آنلاین مصالح ساختمانی، به‌روزرسانی روزانه
       </p>
     </section>
   );

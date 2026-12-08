@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import PropertyCard from '@/components/PropertyCard';
+import SaveSearchButton from '@/components/SaveSearchButton';
+import Link from 'next/link';
 import { fetchListingsPage, fetchListingPoints, fetchListing, fetchMeta, nearbyServices } from '@/lib/api';
 import { FaHospital, FaSchool, FaTimes } from 'react-icons/fa';
 
@@ -298,10 +300,18 @@ const PropertiesClient = ({ initialListings = [], initialTotal = 0, initialDistr
             value={qText}
             onChange={(e) => setQText(e.target.value)}
             maxLength={80}
-            placeholder='جستجو: محله، «نوساز»، «پارکینگ»، ...'
+            placeholder='جستجو در آگهی ها'
             aria-label='جستجوی آگهی‌ها با کلیدواژه'
             className='border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-64'
           />
+
+          <Link
+            href={`/assistant?q=${encodeURIComponent([filters.listing_type === 'rent' ? 'اجاره' : filters.listing_type === 'short_term' ? 'اجاره کوتاه‌مدت' : 'خرید', filters.rooms ? `${filters.rooms} خواب` : '', filters.district ? `در ${filters.district}` : '', filters.q].filter(Boolean).join(' '))}`}
+            className='border border-blue-600 bg-blue-600 text-white hover:bg-blue-700 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap'
+          >
+            ✨ خانه‌یار
+          </Link>
+          <SaveSearchButton params={{ ...buildParams(filters), amenities: filters.amenities.join(',') }} />
 
           {/* نوع */}
           <select

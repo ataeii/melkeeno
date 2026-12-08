@@ -31,6 +31,13 @@ const UserSchema = new Schema(
     // stored as plain identifiers rather than a Property ref.
     bookmarkedListings: [{ type: String }],
     bookmarkedSchools: [{ type: Number }],
+    // Telegram alerts: chat id once the user has opened the bot via their
+    // personal deep link; the token is the one-time secret in that link.
+    // AI agent subscription (100,000 toman / 30 days); free users get AGENT_FREE_INQUIRIES.
+    agentPaidUntil: { type: Date },
+    telegramChatId: { type: String },
+    telegramLinkToken: { type: String, index: true, sparse: true },
+    telegramLinkExpires: { type: Date },
   },
   {
     timestamps: true,

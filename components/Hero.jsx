@@ -23,7 +23,7 @@ const TRUST_POINTS = [
 
 const Hero = () => {
   return (
-    <section className='relative overflow-hidden bg-cream pt-14 pb-16 sm:pt-20 sm:pb-20'>
+    <section className='relative overflow-hidden bg-cream pt-5 pb-16 sm:pt-6 sm:pb-20'>
       <div className='relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'>
         {/* Heading — stacked above the picture on mobile (the photo is too
             short there for legible overlaid text on top of the family), and

@@ -11,6 +11,9 @@ const DOMAIN = 'https://khanedade.ir';
 
 export const metadata = {
   metadataBase: new URL(DOMAIN),
+  manifest: '/manifest.webmanifest',
+  icons: { apple: '/icons/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'خانه‌داده', statusBarStyle: 'default' },
   title: 'خانه‌داده | جستجوی هوشمند ملک در تهران',
   description: 'جست‌وجوی ملک، آپارتمان و زمین در تهران با تحلیل قیمت منصفانه و امکانات محله.',
   keywords: 'ملک، آپارتمان، اجاره، خرید، زمین، مسکن',

@@ -6,6 +6,8 @@ import ArticleComments from '@/components/ArticleComments';
 import { FaArrowRight } from 'react-icons/fa';
 import { pageMeta, indexableRobots } from '@/lib/seo';
 import AuthorBox from '@/components/AuthorBox';
+import AgentPromo from '@/components/AgentPromo';
+import { NEIGHBORHOODS } from '@/lib/neighborhoods';
 import { authorPerson } from '@/lib/authors';
 import { sectionByKey, sectionOf } from '@/lib/articleSections';
 
@@ -81,22 +83,43 @@ export async function generateMetadata({ params }) {
   };
 }
 
-// Article text may contain [label](/internal/path) links. Only site-relative
-// paths are turned into links -- anything else stays plain text, so a stray
-// or malicious URL in an article body can never become an outbound link.
-const LINK_RE = /\[([^\]]+)\]\((\/[^)\s]*)\)/g;
+// Article text may contain [label](/internal/path) links. Site-relative paths
+// plus the explicit EXTERNAL_HOSTS allow-list are turned into links -- anything
+// else stays plain text, so a stray or malicious URL in an article body can
+// never become an outbound link.
+const EXTERNAL_HOSTS = ['sihhafit.com'];
+const LINK_RE = /\[([^\]]+)\]\((\/[^)\s]*|https:\/\/[^)\s]+)\)/g;
+const isAllowedHref = (href) => {
+  if (href.startsWith('/')) return true;
+  try {
+    const { hostname } = new URL(href);
+    return EXTERNAL_HOSTS.some((h) => hostname === h || hostname === `www.${h}`);
+  } catch {
+    return false;
+  }
+};
 const renderInline = (text) => {
-  if (typeof text !== 'string' || !text.includes('](/')) return text;
+  if (typeof text !== 'string' || !/\]\((\/|https:\/\/)/.test(text)) return text;
   const parts = [];
   let last = 0;
   let m;
   while ((m = LINK_RE.exec(text)) !== null) {
     if (m.index > last) parts.push(text.slice(last, m.index));
-    parts.push(
-      <Link key={m.index} href={m[2]} className='text-blue-700 underline underline-offset-2 hover:text-blue-900'>
-        {m[1]}
-      </Link>
-    );
+    if (!isAllowedHref(m[2])) {
+      parts.push(m[0]);
+    } else if (m[2].startsWith('/')) {
+      parts.push(
+        <Link key={m.index} href={m[2]} className='text-blue-700 underline underline-offset-2 hover:text-blue-900'>
+          {m[1]}
+        </Link>
+      );
+    } else {
+      parts.push(
+        <a key={m.index} href={m[2]} target='_blank' rel='noopener' className='text-blue-700 underline underline-offset-2 hover:text-blue-900'>
+          {m[1]}
+        </a>
+      );
+    }
     last = m.index + m[0].length;
   }
   if (last < text.length) parts.push(text.slice(last));
@@ -194,6 +217,17 @@ const ArticlePage = async ({ params }) => {
           <Block key={i} block={block} />
         ))}
       </div>
+
+      {(() => {
+        const n = NEIGHBORHOODS.find((x) => x.guideSlug === article.slug);
+        return n ? (
+          <AgentPromo
+            className='mt-6'
+            query={`خانه در ${n.label}`}
+            title={`دنبال خانه در ${n.label} هستی؟ به خانه‌یار بگو`}
+          />
+        ) : null;
+      })()}
 
       {article.author && <AuthorBox name={article.author} />}
 

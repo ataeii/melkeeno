@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AgentPromo from '@/components/AgentPromo';
 import connectDB from '@/config/database';
 import Article from '@/models/Article';
 import ArticleCard from '@/components/ArticleCard';
@@ -43,6 +44,7 @@ const SearchPage = async ({ searchParams }) => {
   return (
     <section dir='rtl' className='max-w-5xl mx-auto px-4 py-8'>
       <h1 className='text-2xl font-extrabold text-gray-800 mb-4'>جستجو در خانه‌داده</h1>
+      <AgentPromo className='mb-5' query={q} title='نمی‌خواهی خودت بگردی؟ به خانه‌یار بگو' />
       <form action='/search' method='get' role='search' className='flex gap-2 mb-6'>
         <input
           type='search'

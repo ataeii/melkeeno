@@ -28,7 +28,9 @@ loadEnv(path.join(__dirname, '..', '.env.production'));
 
 const SavedSearchSchema = new mongoose.Schema(
   {
-    chatId: { type: String, required: true },
+    chatId: String,
+    userId: mongoose.Schema.Types.ObjectId,
+    filters: mongoose.Schema.Types.Mixed,
     listingType: { type: String, default: 'buy' },
     district: String,
     districtLabel: { type: String, required: true },
@@ -40,6 +42,16 @@ const SavedSearchSchema = new mongoose.Schema(
   { timestamps: true }
 );
 const SavedSearch = mongoose.models.SavedSearch || mongoose.model('SavedSearch', SavedSearchSchema);
+
+const UserModel =
+  mongoose.models.User ||
+  mongoose.model('User', new mongoose.Schema({ telegramChatId: String }, { strict: false }));
+const PushSub =
+  mongoose.models.PushSubscription ||
+  mongoose.model('PushSubscription', new mongoose.Schema({ userId: mongoose.Schema.Types.ObjectId, endpoint: String, keys: { p256dh: String, auth: String } }, { strict: false }));
+const webpush = require('web-push');
+const PUSH_OK = !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+if (PUSH_OK) webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:info@khanedade.ir', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 const MAX_INDIVIDUAL_ALERTS = 5; // beyond this, just say "+N more" rather than flooding the chat
@@ -53,11 +65,18 @@ function formatToman(n) {
 }
 
 async function fetchMatches(search) {
-  const params = new URLSearchParams({ listing_type: search.listingType || 'buy', sort: 'price_asc' });
-  if (search.district) params.set('district', search.district);
-  if (search.minRooms) params.set('min_rooms', String(search.minRooms));
-  else if (search.rooms) params.set('rooms', String(search.rooms));
-  const res = await fetch(`${API}/api/listings?${params}`);
+  // Site-saved searches carry full filters; legacy bot searches only district/rooms.
+  const f = search.filters || {};
+  const params = new URLSearchParams({ listing_type: f.listing_type || search.listingType || 'buy', sort: 'newest', limit: '100' });
+  const set = (k, v) => v !== undefined && v !== null && v !== '' && params.set(k, String(v));
+  if (search.filters) {
+    for (const k of ['q', 'district', 'rooms', 'min_rooms', 'min_area', 'min_price', 'max_price', 'amenities', 'advertiser']) set(k, f[k]);
+  } else {
+    set('district', search.district);
+    if (search.minRooms) set('min_rooms', search.minRooms);
+    else set('rooms', search.rooms);
+  }
+  const res = await fetch(`${API}/api/listings-page?${params}`);
   if (!res.ok) throw new Error(`listings fetch failed: ${res.status}`);
   return res.json();
 }
@@ -92,32 +111,68 @@ function listingCaption(listing) {
   return lines.join('\n');
 }
 
+function pushBody(listing) {
+  const bits = [listing.district, listing.area_m2 ? `${listing.area_m2} م²` : null, listing.rooms > 0 ? `${listing.rooms} خواب` : null];
+  const price = listing.price ? formatToman(listing.price) : listing.rent ? `${formatToman(listing.rent)}/ماه` : null;
+  if (price) bits.push(price);
+  return bits.filter(Boolean).join(' · ');
+}
+
+async function sendPush(userId, payload) {
+  if (!PUSH_OK) return 0;
+  const subs = await PushSub.find({ userId }).lean();
+  let sent = 0;
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(payload), { TTL: 86400 });
+      sent++;
+    } catch (err) {
+      if (err.statusCode === 404 || err.statusCode === 410) await PushSub.deleteOne({ _id: s._id });
+      else console.error('push failed:', err.statusCode || err.message);
+    }
+  }
+  return sent;
+}
+
+async function telegramAlert(chatId, search, fresh) {
+  await sendMessage(chatId, `🔔 ${fresh.length} آگهی جدید برای «${search.districtLabel}» پیدا شد:`);
+  for (const listing of fresh.slice(0, MAX_INDIVIDUAL_ALERTS)) {
+    const caption = listingCaption(listing);
+    // melkeeno's own listing page, not the external Divar/kilid URL --
+    // same reasoning as the /search bot flow in the webhook route.
+    const reply_markup = {
+      inline_keyboard: [[{ text: 'مشاهده در خانه‌داده ↗', url: `https://khanedade.ir/properties/listing/${listing.token}` }]],
+    };
+    if (listing.image_url) await sendPhoto(chatId, listing.image_url, caption, { reply_markup });
+    else await sendMessage(chatId, caption, { reply_markup });
+  }
+  if (fresh.length > MAX_INDIVIDUAL_ALERTS) {
+    await sendMessage(chatId, `و ${fresh.length - MAX_INDIVIDUAL_ALERTS} آگهی دیگر.`);
+  }
+}
+
 async function processSearch(search) {
   const matches = await fetchMatches(search);
   const seen = new Set(search.notifiedTokens);
   const fresh = matches.filter((l) => !seen.has(l.token));
 
   if (fresh.length > 0) {
-    await sendMessage(
-      search.chatId,
-      `🔔 ${fresh.length} آگهی جدید در «${search.districtLabel}» پیدا شد:`
-    );
-    for (const listing of fresh.slice(0, MAX_INDIVIDUAL_ALERTS)) {
-      const caption = listingCaption(listing);
-      // melkeeno's own listing page, not the external Divar/kilid URL --
-      // same reasoning as the /search bot flow in the webhook route.
-      const reply_markup = {
-        inline_keyboard: [[{ text: 'مشاهده در خانه‌داده ↗', url: `https://khanedade.ir/properties/listing/${listing.token}` }]],
-      };
-      if (listing.image_url) {
-        await sendPhoto(search.chatId, listing.image_url, caption, { reply_markup });
-      } else {
-        await sendMessage(search.chatId, caption, { reply_markup });
-      }
+    // Telegram: legacy bot searches have chatId; site searches use the owner's linked chat.
+    let chatId = search.chatId;
+    if (search.userId) {
+      const user = await UserModel.findById(search.userId).select('telegramChatId').lean();
+      chatId = user && user.telegramChatId;
+      // Phone/browser push (site searches only).
+      const first = fresh[0];
+      const single = fresh.length === 1;
+      await sendPush(search.userId, {
+        title: single ? `آگهی جدید: ${first.title || 'ملک'}` : `${fresh.length} آگهی جدید`,
+        body: single ? pushBody(first) : `برای جستجوی «${search.districtLabel}»`,
+        url: single ? `/properties/listing/${first.token}` : '/properties',
+        tag: `ss-${search._id}`,
+      });
     }
-    if (fresh.length > MAX_INDIVIDUAL_ALERTS) {
-      await sendMessage(search.chatId, `و ${fresh.length - MAX_INDIVIDUAL_ALERTS} آگهی دیگر.`);
-    }
+    if (chatId) await telegramAlert(chatId, search, fresh);
   }
 
   const allTokens = [...new Set([...search.notifiedTokens, ...matches.map((l) => l.token)])];
