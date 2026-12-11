@@ -284,10 +284,69 @@ function ReasonPicker({ list, onSubmit, submitLabel, skipLabel, onSkip }) {
   );
 }
 
-function Photo({ src }) {
-  const [ok, setOk] = useState(!!src);
-  if (!ok) return null; // no photo (or it failed to load): no empty placeholder block
-  return <div className='h-40 bg-gray-100'><img src={src} alt='' referrerPolicy='no-referrer' onError={() => setOk(false)} className='w-full h-full object-cover' /></div>;
+// Photo carousel: arrows, dots, swipe. Broken images are skipped; with no working photo nothing renders.
+function Gallery({ images }) {
+  const [bad, setBad] = useState(new Set());
+  const [i, setI] = useState(0);
+  const touch = useRef(null);
+  useEffect(() => { // find dead photo URLs up front so the counter and dots only count photos that load
+    (images || []).forEach((u) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onerror = () => setBad((s) => new Set(s).add(u)); im.src = u; });
+  }, [(images || []).join('|')]);
+  const good = (images || []).filter((u) => !bad.has(u));
+  if (!good.length) return (images || []).length ? <div className='hidden'>{images.map((u) => <img key={u} src={u} alt='' referrerPolicy='no-referrer' onError={() => setBad((s) => new Set(s).add(u))} />)}</div> : null;
+  const n = good.length, cur = Math.min(i, n - 1);
+  const go = (d, e) => { e?.stopPropagation(); setI((cur + d + n) % n); };
+  return (
+    <div className='relative h-52 bg-gray-100 select-none' onTouchStart={(e) => { touch.current = e.touches[0].clientX; }} onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); }}>
+      <img key={good[cur]} src={good[cur]} alt={`عکس ${fa(cur + 1)} از ${fa(n)}`} referrerPolicy='no-referrer' onError={() => setBad((s) => new Set(s).add(good[cur]))} className='w-full h-full object-cover' />
+      {n > 1 && (<>
+        <button onClick={(e) => go(1, e)} aria-label='عکس بعدی' className='absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 shadow text-xl flex items-center justify-center hover:bg-white'>‹</button>
+        <button onClick={(e) => go(-1, e)} aria-label='عکس قبلی' className='absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 shadow text-xl flex items-center justify-center hover:bg-white'>›</button>
+        <span className='absolute bottom-2 left-2 bg-black/60 text-white text-xs rounded-full px-2 py-0.5'>{fa(cur + 1)}/{fa(n)}</span>
+        <div className='absolute bottom-2 inset-x-0 flex justify-center gap-1' dir='ltr'>{good.slice(0, 8).map((u, k) => <span key={u} className={`h-1.5 rounded-full transition-all ${k === cur ? 'w-4 bg-white' : 'w-1.5 bg-white/60'}`} />)}</div>
+      </>)}
+    </div>
+  );
+}
+
+const agoFa = (v) => {
+  if (!v) return null;
+  const d = typeof v === 'number' ? new Date(v < 1e12 ? v * 1000 : v) : new Date(v);
+  if (isNaN(d)) return null;
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  return days < 0 ? null : days === 0 ? 'امروز' : days < 31 ? `${fa(days)} روز پیش` : days < 365 ? `${fa(Math.round(days / 30))} ماه پیش` : null;
+};
+
+// The facts a person needs to approve or reject a home at a glance.
+function Facts({ l }) {
+  const p = l.price || l.rent || 0;
+  const ppm = l.listing_type === 'buy' ? (l.price_per_m2 || (p && l.area_m2 ? p / l.area_m2 : 0)) : 0;
+  const pct = l.price_verdict_pct ? Math.abs(Math.round(l.price_verdict_pct)) : null;
+  const verdict = l.price_verdict === 'below_market' ? [`${pct ? fa(pct) + '٪ ' : ''}زیر قیمت بازار محله`, 'text-green-700 bg-green-50']
+    : l.price_verdict === 'above_market' ? [`${pct ? fa(pct) + '٪ ' : ''}بالاتر از بازار محله`, 'text-red-700 bg-red-50']
+    : l.price_verdict === 'fair' ? ['قیمت نزدیک بازار محله', 'text-gray-700 bg-gray-100'] : null;
+  const cells = [
+    ['متراژ', l.area_m2 ? `${fa(l.area_m2)} متر` : null],
+    ['خواب', l.rooms != null ? fa(l.rooms) : null],
+    ['طبقه', l.floor != null ? `${fa(l.floor)}${l.total_floors ? ' از ' + fa(l.total_floors) : ''}` : null],
+    ['سال ساخت', l.year_built ? fa(l.year_built).replace(/٬/g, '') : null],
+    ['هر متر', ppm ? `${money(ppm)}` : null],
+    ['آگهی', agoFa(l.published_at)],
+  ].filter(([, v]) => v);
+  const am = [['پارکینگ', l.has_parking, '🅿️'], ['آسانسور', l.has_elevator, '🛗'], ['انباری', l.has_warehouse, '📦'], ['بالکن', l.has_balcony, '🌇']];
+  return (
+    <div className='mt-3'>
+      {verdict && <div className={`text-xs font-bold rounded-lg px-2.5 py-1.5 mb-2 ${verdict[1]}`}>{verdict[0]}{l.price_range_min && l.price_range_max ? ` · بازه‌ی معمول ${money(l.price_range_min)} تا ${money(l.price_range_max)}` : ''}</div>}
+      {cells.length > 0 && <dl className='grid grid-cols-3 gap-x-2 gap-y-2 text-center'>{cells.map(([k, v]) => (
+        <div key={k} className='bg-gray-50 rounded-lg py-1.5'><dd className='font-bold text-sm text-gray-900'>{v}</dd><dt className='text-[11px] text-gray-500'>{k}</dt></div>))}</dl>}
+      <div className='mt-2 flex flex-wrap gap-1.5'>{am.map(([k, on, e]) => (
+        <span key={k} className={`text-xs rounded-full px-2 py-0.5 border ${on ? 'border-green-200 bg-green-50 text-green-700 font-semibold' : 'border-gray-200 text-gray-400 line-through'}`}>{e} {k}</span>))}
+        {(l.has_pool || l.has_sauna || l.has_jacuzzi) && <span className='text-xs rounded-full px-2 py-0.5 border border-purple-200 bg-purple-50 text-purple-700 font-semibold'>💎 {[l.has_pool && 'استخر', l.has_sauna && 'سونا', l.has_jacuzzi && 'جکوزی'].filter(Boolean).join('، ')}</span>}
+      </div>
+      {l.description && <p className='mt-2 text-xs text-gray-500 leading-6 line-clamp-3'>{l.description}</p>}
+      <div className='mt-2 text-[11px] text-gray-400'>{l.advertiser_type === 'owner' ? 'آگهی از طرف مالک' : l.advertiser_type === 'agency' || l.agency_name ? `آگهی از طرف مشاور${l.agency_name ? ' · ' + l.agency_name : ''}` : ''}</div>
+    </div>
+  );
 }
 
 export function Results({ res, a, active, setActive, onRestart }) {
@@ -367,7 +426,7 @@ export function Results({ res, a, active, setActive, onRestart }) {
             const n = numberOf(l.token);
             return (
               <article key={l.token} ref={(el) => { refs.current[l.token] = el; }} onClick={() => setActive(l.token)} onMouseEnter={() => setActive(l.token)} className={`bg-white rounded-2xl overflow-hidden border-2 transition-all ${active === l.token ? 'border-gray-900 shadow-lg' : 'border-gray-200 shadow-sm'}`}>
-                <Photo src={img(l)} />
+                <Gallery images={l.images?.length ? l.images : img(l) ? [img(l)] : []} />
                 <div className='p-4'>
                   <div className='flex items-center justify-between gap-2'>
                     <div className='flex items-center gap-2'>
@@ -382,13 +441,9 @@ export function Results({ res, a, active, setActive, onRestart }) {
                     <span className='text-sm text-gray-500'>تومان{l.listing_type === 'rent' ? ' / ماه' : ''}</span>
                     {l.listing_type === 'rent' && l.deposit ? <span className='text-sm text-gray-500'>· رهن {money(l.deposit)}</span> : null}
                   </div>
-                  <div className='text-sm text-gray-600 mt-1 line-clamp-1'>{l.title}</div>
-                  <div className='text-sm text-gray-400'>{[l.district, l.area_m2 && `${fa(l.area_m2)} متر`, l.rooms != null && `${fa(l.rooms)} خواب`, l.floor != null && `طبقه ${fa(l.floor)}`].filter(Boolean).join(' · ')}</div>
-                  {(l.price_verdict === 'below_market' || (l.why || []).length > 0) && (
-                    <div className='mt-2 flex flex-wrap gap-1.5'>
-                      {l.price_verdict === 'below_market' && <span className='text-xs font-semibold bg-green-50 text-green-700 rounded-full px-2 py-0.5'>زیر قیمت بازار</span>}
-                      {(l.why || []).slice(0, 2).map((w) => <span key={w} className='text-xs text-gray-600 bg-gray-100 rounded-full px-2 py-0.5'>✔ {w}</span>)}
-                    </div>)}
+                  <div className='text-sm text-gray-700 mt-1 line-clamp-1 font-semibold'>{l.title}</div>
+                  <div className='text-sm text-gray-400'>{l.district}</div>
+                  <Facts l={l} />
                   {(l.gaps || []).length > 0 && <div className='mt-2 text-xs text-amber-700'>فرق با خواسته‌ات: {l.gaps.slice(0, 2).join(' · ')}</div>}
                   <div className='mt-4 flex gap-2'>
                     <button onClick={(e) => { e.stopPropagation(); openContact(l); }} className='flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-xl py-2.5'>📞 اطلاعات تماس</button>
