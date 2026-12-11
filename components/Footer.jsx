@@ -12,6 +12,9 @@ const Footer = () => {
           <Image src={logoIcon} alt='' width={28} height={28} className='rounded-md' />
           خانه‌داده
         </span>
+        <Link href='/smart-home-search' className='text-sm text-gray-500 hover:text-blue-600 font-semibold transition-colors'>
+          جستجوی ایجنتی خانه
+        </Link>
         <Link href='/assistant' className='text-sm text-gray-500 hover:text-blue-600 font-semibold transition-colors'>
           خانه‌یار، دستیار هوش مصنوعی جستجوی خانه
         </Link>

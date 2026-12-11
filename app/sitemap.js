@@ -28,7 +28,7 @@ const PLACE_CATEGORIES = [
   'gym',
 ];
 
-const STATIC_ROUTES = ['/assistant', '/properties', '/places', '/schools', '/family-finder', '/offices', '/materials', '/finance', '/pricing', '/terms', '/privacy', '/about'];
+const STATIC_ROUTES = ['/smart-home-search', '/assistant', '/properties', '/places', '/schools', '/family-finder', '/offices', '/materials', '/finance', '/pricing', '/terms', '/privacy', '/about'];
 
 export default async function sitemap() {
   await connectDB();
