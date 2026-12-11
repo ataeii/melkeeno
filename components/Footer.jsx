@@ -15,7 +15,7 @@ const Footer = () => {
         <Link href='/smart-home-search' className='text-sm text-gray-500 hover:text-blue-600 font-semibold transition-colors'>
           جستجوی ایجنتی خانه
         </Link>
-        <Link href='/assistant' className='text-sm text-gray-500 hover:text-blue-600 font-semibold transition-colors'>
+        <Link href='/' className='text-sm text-gray-500 hover:text-blue-600 font-semibold transition-colors'>
           خانه‌یار، دستیار هوش مصنوعی جستجوی خانه
         </Link>
         <Link href='/pricing' className='text-sm text-gray-500 hover:text-blue-600 font-semibold transition-colors'>
