@@ -33,6 +33,7 @@ const SchoolsPage = () => {
       <div className='sticky top-0 z-20 bg-white shadow-md px-4 py-3 flex items-center gap-2' dir='rtl'>
         <FaSchool className='text-blue-700' />
         <span className='font-bold text-gray-800'>مدارس تهران</span>
+        <Link href='/places' className='text-sm text-blue-600 font-semibold'>← امکانات محله</Link>
         <span className='mr-auto bg-amber-100 text-amber-800 text-sm font-bold px-3 py-1 rounded-full'>
           {loading ? '...' : `${schools.length} مدرسه`}
         </span>

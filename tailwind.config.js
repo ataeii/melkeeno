@@ -14,21 +14,12 @@ module.exports = {
         '70/30': '70% 28%',
       },
       colors: {
-        // Warm gold/amber brand scale, sampled directly from the official
+        // Coral accent scale in the style of Airbnb's palette (white surfaces, #FF385C accent); previously sampled from the official
         // خانه‌داده logo mark — overrides Tailwind's default `blue`, so every
         // existing bg-blue-*/text-blue-* class rebrands in place site-wide.
         blue: {
-          50: '#FAF6F0',
-          100: '#F4EADC',
-          200: '#EAD8BE',
-          300: '#DDC197',
-          400: '#D2AD74',
-          500: '#C89A56',
-          600: '#B9873C',
-          700: '#926B2F',
-          800: '#705124',
-          900: '#513B1A',
-          950: '#2E220F',
+          50: '#FFF1F3', 100: '#FFE0E5', 200: '#FFC7D0', 300: '#FF9DAD', 400: '#FF6B86',
+          500: '#FF385C', 600: '#E31C5F', 700: '#BD1E59', 800: '#99194B', 900: '#7A1740', 950: '#430A21',
         },
         // Deep navy from the logo mark, used for the logo/wordmark and
         // headings instead of the gold scale above.
@@ -47,8 +38,8 @@ module.exports = {
         },
         // Background cream, sampled from the logo mark's backdrop.
         cream: {
-          DEFAULT: '#F9F5EC',
-          dark: '#EFE6D5',
+          DEFAULT: '#FFFFFF',
+          dark: '#EBEBEB',
         },
       },
     },

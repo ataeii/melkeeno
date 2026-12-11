@@ -1,8 +1,5 @@
-import Hero from '@/components/Hero';
-import AgentHero from '@/components/AgentHero';
+import Quest from '@/components/Quest';
 import AgentSeoContent from '@/components/AgentSeoContent';
-import FeaturedProperties from '@/components/FeaturedProperties';
-import HomeProperties from '@/components/HomeProperties';
 import { pageMeta } from '@/lib/seo';
 
 export const metadata = pageMeta({
@@ -13,21 +10,11 @@ export const metadata = pageMeta({
   path: '/',
 });
 
-// Was fully dynamic: every visit waited on two uncached fetches of the whole
-// listings set (~2.8s TTFB). The shuffled picks only need to change every
-// few minutes, so regenerate the page at most every 5 minutes instead.
-export const revalidate = 300;
-
-const HomePage = () => {
-  return (
-    <>
-      <AgentHero />
-      <Hero />
-      <AgentSeoContent />
-      <FeaturedProperties />
-      <HomeProperties />
-    </>
-  );
-};
+const HomePage = () => (
+  <>
+    <Quest />
+    <AgentSeoContent />
+  </>
+);
 
 export default HomePage;

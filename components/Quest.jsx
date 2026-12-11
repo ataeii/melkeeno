@@ -1,0 +1,287 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import TehranMap from '@/components/TehranMap';
+import QuestOnboarding from '@/components/QuestOnboarding';
+import { REGIONS, districtRegions } from '@/lib/tehranRegions';
+
+const SearchMap = dynamic(() => import('@/components/SearchMap'), { ssr: false });
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const STORE = 'khanedade-quest';
+const fa = (n) => Number(n).toLocaleString('fa-IR');
+const money = (n) => (n >= 1e9 ? `${fa(+(n / 1e9).toFixed(1))} میلیارد` : `${fa(Math.round(n / 1e6))} میلیون`);
+const EMPTY = { type: null, vibes: [], regions: [], rooms: 0, budget: null, must: [], note: '' };
+
+const TYPES = [
+  { k: 'buy', t: 'می‌خواهم بخرم', s: 'خانه‌ی خودم', e: '🏡' },
+  { k: 'rent', t: 'اجاره / رهن', s: 'ماهانه یا رهن کامل', e: '🔑' },
+  { k: 'short_term', t: 'اقامت کوتاه', s: 'روزانه، سفر', e: '🧳' },
+];
+const VIBES = [
+  { k: 'quiet', t: 'آرام و پرنور', e: '🌿' }, { k: 'new', t: 'نوساز و مدرن', e: '🏙️' }, { k: 'comfort', t: 'آسانسور و پارکینگ', e: '🚗' },
+  { k: 'spacious', t: 'جادار', e: '🛋️' }, { k: 'luxury', t: 'لوکس (استخر، سونا)', e: '💎' }, { k: 'budget', t: 'خوش‌قیمت', e: '💰' },
+];
+const BUDGET = {
+  buy: { min: 1e9, max: 30e9, step: 5e8, def: 8e9, label: 'سقف قیمت خرید' },
+  rent: { min: 5e6, max: 150e6, step: 5e6, def: 40e6, label: 'سقف اجاره‌ی ماهانه' },
+  short_term: { min: 5e5, max: 10e6, step: 5e5, def: 3e6, label: 'سقف قیمت هر شب' },
+};
+const MUST = [['parking', 'پارکینگ', '🅿️', 'has_parking'], ['elevator', 'آسانسور', '🛗', 'has_elevator'], ['warehouse', 'انباری', '📦', 'has_warehouse'], ['balcony', 'بالکن', '🌇', 'has_balcony']];
+const NOTES = ['نزدیک مترو', 'مناسب خانواده', 'بازسازی‌شده', 'ویو خوب', 'طبقه‌ی بالا'];
+const WORK = ['خواسته‌های تو را به فیلتر جستجو تبدیل می‌کنم', 'در آگهی‌های جمع‌آوری‌شده از دیوار و کلید می‌گردم', 'آگهی‌های تکراری را حذف می‌کنم', 'قیمت هر ملک را با بازار مقایسه می‌کنم', 'بهترین ۱۰ ملک را انتخاب می‌کنم'];
+
+const img = (l) => l?.images?.[0] || l?.image_url || null;
+const hideBroken = (e) => { e.currentTarget.style.display = 'none'; };
+
+function Tile({ on, onClick, e, t, s, photo }) {
+  return (
+    <button onClick={onClick} className={`group relative text-right rounded-2xl border-2 bg-white overflow-hidden transition-all hover:shadow-lg ${on ? 'border-gray-900 shadow-md' : 'border-gray-200'}`}>
+      <div className='relative h-24 bg-gray-100 flex items-center justify-center text-5xl'>
+        {e}{photo && <img src={photo} alt='' referrerPolicy='no-referrer' onError={hideBroken} className='absolute inset-0 w-full h-full object-cover' />}
+        {on && <span className='absolute top-2 right-2 bg-blue-500 text-white rounded-full w-6 h-6 text-sm flex items-center justify-center font-bold'>✓</span>}
+      </div>
+      <div className='p-3'><div className='font-bold text-gray-900'>{t}</div>{s && <div className='text-xs text-gray-500'>{s}</div>}</div>
+    </button>
+  );
+}
+
+export default function Quest() {
+  const router = useRouter();
+  const { status } = useSession();
+  const [step, setStep] = useState(0);
+  const [a, setA] = useState(EMPTY);
+  const [photos, setPhotos] = useState({});
+  const [rows, setRows] = useState([]);
+  const [regionOf, setRegionOf] = useState({});
+  const [res, setRes] = useState(null);
+  const [workIdx, setWorkIdx] = useState(0);
+  const [err, setErr] = useState('');
+  const [ob, setOb] = useState(null); // onboarding done? null = unknown
+  const [active, setActive] = useState(null);
+  const topRef = useRef(null);
+  const autoLaunch = useRef(false);
+  const set = (p) => setA((x) => ({ ...x, ...p }));
+  const toggle = (key, v, max = 9) => setA((x) => ({ ...x, [key]: x[key].includes(v) ? x[key].filter((i) => i !== v) : x[key].length < max ? [...x[key], v] : x[key] }));
+  const go = (n) => { setStep(n); topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const bud = a.type ? BUDGET[a.type] : null;
+  const budget = a.budget ?? bud?.def;
+
+  // Type-card photos, and the onboarding / saved-answers hand-off after login.
+  useEffect(() => { (async () => {
+    const p = {};
+    for (const t of ['buy', 'rent', 'short_term']) {
+      try { const r = await fetch(`${API}/api/listings-page?${new URLSearchParams({ listing_type: t, limit: '1', sort: 'discount' })}`); p[t] = img((await r.json())?.[0]); } catch {}
+    }
+    setPhotos(p);
+  })(); }, []);
+
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    (async () => {
+      let done = false;
+      try { done = (await (await fetch('/api/onboarding')).json()).done; } catch {}
+      setOb(done);
+      let saved = null; try { saved = JSON.parse(sessionStorage.getItem(STORE) || 'null'); } catch {}
+      if (saved?.a) { setA(saved.a); setRows([]); autoLaunch.current = !!saved.launch; sessionStorage.removeItem(STORE); }
+      if (!done) go(9);
+      else if (saved?.launch) run(saved.a);
+    })();
+  }, [status]);
+
+  // All listings of the chosen type (up to 300): drives region counts and the live match counter.
+  useEffect(() => { if (!a.type) return; let dead = false; (async () => {
+    try {
+      const coords = await (await fetch(`${API}/api/district-coords`)).json();
+      const all = [];
+      for (let off = 0; off < 300; off += 100) {
+        const r = await fetch(`${API}/api/listings-page?${new URLSearchParams({ listing_type: a.type, limit: '100', offset: String(off), sort: 'discount' })}`);
+        const page = await r.json(); all.push(...page); if (page.length < 100) break;
+      }
+      if (!dead) { setRegionOf(districtRegions(coords)); setRows(all); }
+    } catch {}
+  })(); return () => { dead = true; }; }, [a.type]);
+
+  const stats = useMemo(() => {
+    const s = {};
+    for (const l of rows) {
+      const k = regionOf[(l.district || '').trim()]; if (!k) continue;
+      s[k] ||= { n: 0, by: {} }; s[k].n++; s[k].by[l.district] = (s[k].by[l.district] || 0) + 1;
+    }
+    for (const v of Object.values(s)) v.tops = Object.entries(v.by).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([d]) => d);
+    return s;
+  }, [rows, regionOf]);
+
+  const count = useMemo(() => {
+    if (!rows.length) return null;
+    return rows.filter((l) => {
+      const p = l.price || l.rent;
+      if (step >= 5 && budget && p && p > budget) return false;
+      if (a.rooms && !(l.rooms >= a.rooms)) return false;
+      if (a.regions.length && !a.regions.includes(regionOf[(l.district || '').trim()])) return false;
+      return a.must.every((m) => l[MUST.find((x) => x[0] === m)[3]]);
+    }).length;
+  }, [rows, a, budget, regionOf, step]);
+
+  const filtersOf = (ans) => {
+    const b = ans.budget ?? BUDGET[ans.type]?.def;
+    return { listing_type: ans.type, ...(ans.rooms ? { min_rooms: ans.rooms } : {}), ...(b ? { max_price: b } : {}), ...(ans.must.length ? { amenities: ans.must.join(',') } : {}) };
+  };
+
+  // Login required: remember the answers, send the visitor to sign in, resume afterwards.
+  function launch() {
+    if (status !== 'authenticated') {
+      try { sessionStorage.setItem(STORE, JSON.stringify({ a, launch: true })); } catch {}
+      router.push(`/login?callbackUrl=${encodeURIComponent('/')}`);
+      return;
+    }
+    if (ob === false) { try { sessionStorage.setItem(STORE, JSON.stringify({ a, launch: true })); } catch {} go(9); return; }
+    run(a);
+  }
+
+  async function run(ans) {
+    go(7); setErr(''); setRes(null); setWorkIdx(0); setActive(null);
+    const tick = setInterval(() => setWorkIdx((i) => Math.min(i + 1, WORK.length - 1)), 1300);
+    try {
+      let extra = {};
+      if (ans.note.trim()) extra = await (await fetch('/api/quest/note', { method: 'POST', body: JSON.stringify({ text: ans.note }) })).json();
+      const body = { filters: { ...filtersOf(ans), q: extra.q || undefined }, vibes: ans.vibes, regions: ans.regions, districts: extra.district ? [extra.district] : [] };
+      const [resp] = await Promise.all([fetch('/api/quest/search', { method: 'POST', body: JSON.stringify(body) }), new Promise((ok) => setTimeout(ok, 6800))]);
+      const r = await resp.json();
+      if (resp.status === 401) { sessionStorage.setItem(STORE, JSON.stringify({ a: ans, launch: true })); router.push(`/login?callbackUrl=${encodeURIComponent('/')}`); return; }
+      if (resp.status === 403 && r.onboarding) { setOb(false); sessionStorage.setItem(STORE, JSON.stringify({ a: ans, launch: true })); go(9); return; }
+      if (!resp.ok) throw new Error(r.message || 'خطا');
+      setRes(r); setWorkIdx(WORK.length); setTimeout(() => go(8), 700);
+    } catch (e) { setErr(e.message || 'خطا'); } finally { clearInterval(tick); }
+  }
+
+  const pct = Math.round((Math.min(step, 7) / 7) * 100);
+  const Next = ({ label, onClick, ok = true }) => (
+    <button disabled={!ok} onClick={onClick} className='mt-8 w-full sm:w-auto sm:px-14 bg-blue-500 hover:bg-blue-600 text-white disabled:opacity-40 font-bold text-lg rounded-xl py-3.5 transition-colors'>{label}</button>
+  );
+  const Q = ({ children, hint }) => (<div className='mb-6'><h2 className='text-2xl sm:text-3xl font-extrabold text-gray-900 leading-snug'>{children}</h2>{hint && <p className='mt-2 text-gray-500 text-sm'>{hint}</p>}</div>);
+  const Counter = ({ big }) => (<div className={`inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-4 py-2 font-semibold text-gray-800 ${big ? 'mt-4' : 'mt-5'}`}>🎯 {count === null ? '…' : count === 0 ? 'دقیقاً مطابق نیست؛ ایجنت شرط‌ها را کمی منعطف می‌کند' : `${fa(count)} ملک تا اینجا مطابق است`}</div>);
+
+  return (
+    <div ref={topRef} dir='rtl' className='scroll-mt-16 min-h-[calc(100vh-64px)] bg-white text-gray-900'>
+      {step > 0 && step < 8 && <div className='h-1 bg-gray-100'><div className='h-full bg-blue-500 transition-all duration-500' style={{ width: `${pct}%` }} /></div>}
+      <div className='max-w-4xl mx-auto px-4 py-8 sm:py-12'>
+        {step === 0 && (
+          <div className='text-center py-10'>
+            <div className='text-6xl mb-4'>🏠</div>
+            <h1 className='text-3xl sm:text-5xl font-extrabold leading-tight'>خانه‌ی مناسبت را<br /><span className='text-blue-500'>ایجنت خانه‌یار</span> پیدا می‌کند</h1>
+            <p className='mt-5 text-lg text-gray-600 max-w-xl mx-auto'>به چند سؤال تصویری جواب بده. ایجنت ما در آگهی‌های دیوار و کلید می‌گردد، قیمت‌ها را با بازار می‌سنجد و ۱۰ ملک مناسب را روی لیست و نقشه نشانت می‌دهد.</p>
+            <div className='mt-5 flex justify-center gap-2 text-sm flex-wrap'>{['⏱ کمتر از ۲ دقیقه', '🖼 بدون تایپ', '🤖 جستجوی ایجنتی'].map((x) => <span key={x} className='border border-gray-200 rounded-full px-3 py-1 text-gray-700'>{x}</span>)}</div>
+            <Next label='شروع کنیم' onClick={() => go(1)} />
+          </div>
+        )}
+
+        {step === 1 && (<><Q>اول بگو دنبال چی هستی؟</Q>
+          <div className='grid sm:grid-cols-3 gap-4'>{TYPES.map((t) => <Tile key={t.k} {...t} photo={photos[t.k]} on={a.type === t.k} onClick={() => { set({ type: t.k, budget: null, regions: [] }); setTimeout(() => go(2), 250); }} />)}</div></>)}
+
+        {step === 2 && (<><Q hint='تا ۳ تا انتخاب کن؛ فقط برای مرتب‌کردن بهترین‌ها استفاده می‌شود'>کدام حال‌وهوا به دلت می‌نشیند؟</Q>
+          <div className='grid grid-cols-2 sm:grid-cols-3 gap-4'>{VIBES.map((v) => <Tile key={v.k} {...v} on={a.vibes.includes(v.k)} onClick={() => toggle('vibes', v.k, 3)} />)}</div>
+          <Next label={a.vibes.length ? 'ادامه' : 'فرقی نمی‌کند، ادامه'} onClick={() => go(3)} /></>)}
+
+        {step === 3 && (<><Q hint='روی نقشه بزن؛ می‌توانی تا ۴ ناحیه انتخاب کنی'>کدام قسمت تهران؟</Q>
+          <div className='grid md:grid-cols-2 gap-6 items-center'>
+            <TehranMap selected={a.regions} onToggle={(k) => toggle('regions', k, 4)} stats={stats} />
+            <div className='space-y-2'>{REGIONS.map((r) => (
+              <button key={r.key} onClick={() => toggle('regions', r.key, 4)} className={`w-full text-right rounded-xl border-2 px-4 py-2.5 transition-all ${a.regions.includes(r.key) ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:border-gray-400'}`}>
+                <div className='flex justify-between font-bold'><span>{r.label}</span><span className='text-sm text-gray-500 font-normal'>{stats[r.key] ? `${fa(stats[r.key].n)} آگهی` : '—'}</span></div>
+                {stats[r.key]?.tops?.length > 0 && <div className='text-xs text-gray-500 mt-0.5'>{stats[r.key].tops.join('، ')}</div>}
+              </button>))}</div></div>
+          <Next label={a.regions.length ? 'ادامه' : 'همه‌جا بگرد'} onClick={() => go(4)} /></>)}
+
+        {step === 4 && (<><Q>چند اتاق خواب لازم داری؟</Q>
+          <div className='grid grid-cols-4 gap-3'>{[[1, '🛏'], [2, '🛏🛏'], [3, '🛏🛏🛏'], [4, '🏰']].map(([n, e]) => (
+            <button key={n} onClick={() => set({ rooms: a.rooms === n ? 0 : n })} className={`rounded-2xl border-2 py-6 font-bold transition-all ${a.rooms === n ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:border-gray-400'}`}><div className='text-2xl'>{e}</div><div className='text-lg mt-1'>{fa(n)}{n === 4 ? '+' : ''} خواب</div></button>))}</div>
+          <Next label={a.rooms ? 'ادامه' : 'فرقی نمی‌کند'} onClick={() => go(5)} /></>)}
+
+        {step === 5 && bud && (<><Q>بودجه‌ات چقدر است؟</Q>
+          <div className='border border-gray-200 rounded-3xl p-6 shadow-sm'>
+            <div className='text-sm text-gray-500'>{bud.label}</div>
+            <div className='text-4xl font-extrabold my-2'>{money(budget)} <span className='text-lg font-semibold text-gray-500'>تومان</span></div>
+            <input type='range' min={bud.min} max={bud.max} step={bud.step} value={budget} onChange={(e) => set({ budget: +e.target.value })} className='w-full accent-blue-500 h-3' dir='ltr' />
+            <div className='flex justify-between text-xs text-gray-500 mt-1' dir='ltr'><span>{money(bud.min)}</span><span>{money(bud.max)}</span></div>
+            <Counter big />
+          </div><Next label='ادامه' onClick={() => go(6)} /></>)}
+
+        {step === 6 && (<><Q hint='این‌ها شرط حتمی هستند'>چه امکاناتی حتماً باید داشته باشد؟</Q>
+          <div className='grid grid-cols-2 sm:grid-cols-4 gap-3'>{MUST.map(([k, t, e]) => (
+            <button key={k} onClick={() => toggle('must', k)} className={`rounded-2xl border-2 py-5 font-bold transition-all ${a.must.includes(k) ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:border-gray-400'}`}><div className='text-3xl'>{e}</div>{t}</button>))}</div>
+          <div className='mt-6'><div className='text-sm text-gray-500 mb-2'>چیز دیگری هم هست؟ (اختیاری)</div>
+            <input value={a.note} onChange={(e) => set({ note: e.target.value })} placeholder='مثلاً: نزدیک مترو و مدرسه، ویو به کوه…' className='w-full rounded-xl border-2 border-gray-200 focus:border-gray-900 px-5 py-3 outline-none' />
+            <div className='flex flex-wrap gap-2 mt-3'>{NOTES.map((n) => <button key={n} onClick={() => set({ note: a.note ? `${a.note}، ${n}` : n })} className='border border-gray-200 hover:border-gray-900 rounded-full px-3 py-1 text-sm'>+ {n}</button>)}</div></div>
+          <Counter />
+          <Next label={status === 'authenticated' ? 'ایجنت را به کار بینداز ✨' : 'ورود و شروع جستجو ✨'} onClick={launch} />
+          {status !== 'authenticated' && <p className='text-xs text-gray-500 mt-2'>برای دیدن نتایج، با شماره‌ی موبایل وارد می‌شوی؛ پاسخ‌هایت حفظ می‌شود.</p>}</>)}
+
+        {step === 7 && (
+          <div className='text-center py-10'>
+            <div className='text-6xl mb-3 animate-pulse'>🤖</div>
+            <h2 className='text-2xl font-extrabold mb-6'>ایجنت خانه‌یار در حال جستجوست…</h2>
+            <ul className='max-w-md mx-auto text-right space-y-3'>{WORK.map((w, i) => (
+              <li key={w} className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition-all duration-500 ${i <= workIdx ? 'border-gray-200 bg-gray-50 opacity-100' : 'border-transparent opacity-30'}`}>
+                <span className='w-6 text-center'>{i < workIdx || workIdx === WORK.length ? '✅' : i === workIdx ? <span className='inline-block animate-spin'>⏳</span> : '•'}</span>{w}</li>))}</ul>
+            {err && <div className='mt-6 bg-red-50 text-red-700 rounded-xl p-3'>{err} <button className='underline mr-2' onClick={() => run(a)}>تلاش دوباره</button></div>}
+          </div>
+        )}
+
+        {step === 8 && res && <Results res={res} a={a} active={active} setActive={setActive} onRestart={() => { setRes(null); setA(EMPTY); go(1); }} />}
+        {step === 9 && <QuestOnboarding onDone={() => { setOb(true); let s = null; try { s = JSON.parse(sessionStorage.getItem(STORE) || 'null'); } catch {} if (s?.a) { sessionStorage.removeItem(STORE); setA(s.a); run(s.a); } else go(1); }} />}
+      </div>
+      {step > 1 && step < 7 && <div className='text-center pb-6'><button onClick={() => go(step - 1)} className='text-gray-500 hover:text-gray-900 text-sm underline'>← مرحله‌ی قبل</button></div>}
+    </div>
+  );
+}
+
+function Results({ res, a, active, setActive, onRestart }) {
+  const src = Object.entries(res.sources).map(([k, v]) => `${fa(v)} از ${k === 'kilid' ? 'کلید' : 'دیوار'}`).join(' · ');
+  const dv = { buy: 'buy-apartment', rent: 'rent-apartment', short_term: 'rent-temporary' }[a.type] || 'buy-apartment';
+  const points = res.items.filter((l) => l.lat != null && l.lng != null).map((l) => ({ token: l.token, lat: l.lat, lng: l.lng, type: l.listing_type, price: l.price, rent: l.rent, listing_type: l.listing_type }));
+  const refs = useRef({});
+  const pick = (token) => { setActive(token); refs.current[token]?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  const activeListing = res.items.find((l) => l.token === active) || null;
+  const approx = res.items.some((l) => l.approxPos);
+  return (
+    <div>
+      <div className='text-center mb-6'><div className='text-5xl mb-2'>🎉</div>
+        <h2 className='text-2xl sm:text-3xl font-extrabold'>{res.items.length ? `${fa(res.items.length)} ملک مناسب پیدا کردم` : 'ملکی با این مشخصات پیدا نشد'}</h2>
+        <p className='text-gray-500 mt-2 text-sm'>از میان {fa(res.considered)} آگهی بررسی‌شده{src ? ` (${src})` : ''}{res.relaxNote ? ` · ${res.relaxNote}` : ''}</p>
+        {res.summary && <p className='mt-4 border border-gray-200 bg-gray-50 rounded-2xl p-4 text-right leading-8'>🤖 {res.summary}</p>}</div>
+      <div className='grid lg:grid-cols-5 gap-5 items-start'>
+        {points.length > 0 && (
+          <div className='lg:col-span-3 lg:order-2 lg:sticky lg:top-20'>
+            <div className='h-80 lg:h-[34rem] rounded-2xl overflow-hidden border border-gray-200 shadow-sm'>
+              <SearchMap points={points} activeListing={activeListing} activeToken={active} hoveredToken={active} onMarkerClick={pick} onMarkerHover={() => {}} colorMode='price' bigDots fitToPoints />
+            </div>
+            {approx && <p className='text-xs text-gray-500 mt-2'>موقعیت روی نقشه برای برخی آگهی‌ها تقریبی (مرکز محله) است.</p>}
+          </div>)}
+        <div className={`grid gap-4 ${points.length ? 'lg:col-span-2 lg:order-1' : 'sm:grid-cols-2 lg:col-span-5'}`}>{res.items.map((l, i) => (
+          <article key={l.token} ref={(el) => { refs.current[l.token] = el; }} onMouseEnter={() => setActive(l.token)} className={`bg-white rounded-2xl overflow-hidden border-2 transition-all ${active === l.token ? 'border-gray-900 shadow-lg' : 'border-gray-200 shadow-sm'}`}>
+            <div className='relative h-40 bg-gray-100'>
+              <div className='absolute inset-0 flex items-center justify-center text-5xl'>🏠</div>
+              {img(l) && <img src={img(l)} alt={l.title || ''} referrerPolicy='no-referrer' onError={hideBroken} className='absolute inset-0 w-full h-full object-cover' />}
+              <span className='absolute top-3 right-3 bg-gray-900 text-white rounded-full px-3 py-0.5 text-sm font-bold'>#{fa(i + 1)}</span>
+              <span className='absolute top-3 left-3 bg-white text-gray-900 rounded-full px-3 py-0.5 text-sm font-bold shadow'>{fa(l.match)}٪ مناسب</span>
+              <span className='absolute bottom-3 left-3 bg-white/90 text-xs rounded-full px-2 py-0.5'>{l.source === 'kilid' ? 'کلید' : 'دیوار'}</span></div>
+            <div className='p-4'>
+              <h3 className='font-bold leading-snug line-clamp-2'>{l.title}</h3>
+              <div className='text-sm text-gray-500 mt-1'>{[l.district, l.area_m2 && `${fa(l.area_m2)} متر`, l.rooms != null && `${fa(l.rooms)} خواب`, l.floor != null && `طبقه ${fa(l.floor)}`].filter(Boolean).join(' · ')}</div>
+              <div className='text-xl font-extrabold my-2'>{money(l.price || l.rent || 0)} <span className='text-sm font-semibold text-gray-500'>تومان{l.listing_type === 'rent' && l.deposit ? ` · رهن ${money(l.deposit)}` : ''}</span></div>
+              {l.price_verdict === 'below_market' && <span className='inline-block bg-green-50 text-green-700 text-xs font-bold rounded-full px-2 py-1 mb-2'>زیر قیمت بازار</span>}
+              <ul className='text-sm text-gray-600 space-y-1'>{l.why.map((w) => <li key={w}>✔ {w}</li>)}</ul>
+              {l.url && <a href={l.url} target='_blank' rel='noopener noreferrer' className='mt-3 block text-center bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-xl py-2'>مشاهده‌ی آگهی در {l.source === 'kilid' ? 'کلید' : 'دیوار'}</a>}
+            </div></article>))}</div>
+      </div>
+      <div className='mt-8 text-center space-y-3'>
+        <div className='text-gray-500 text-sm'>می‌خواهی خودت هم بگردی؟</div>
+        <div className='flex justify-center gap-3 flex-wrap'>
+          <a href={`https://divar.ir/s/tehran/${dv}`} target='_blank' rel='noopener noreferrer' className='border border-gray-300 hover:border-gray-900 rounded-xl px-5 py-2'>جستجوی بیشتر در دیوار ↗</a>
+          <a href='https://kilid.com' target='_blank' rel='noopener noreferrer' className='border border-gray-300 hover:border-gray-900 rounded-xl px-5 py-2'>جستجوی بیشتر در کلید ↗</a>
+          <button onClick={onRestart} className='bg-blue-500 hover:bg-blue-600 text-white font-bold rounded-xl px-6 py-2'>🔄 جستجوی تازه</button></div></div>
+    </div>
+  );
+}

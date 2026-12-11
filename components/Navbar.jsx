@@ -15,20 +15,16 @@ import logoIcon from '@/public/images/logo-icon.png';
 // don't fit one row even with horizontal scroll).
 const PRIMARY_LINKS = [
   { href: '/assistant', label: '✨ خانه‌یار' },
-  { href: '/search', label: '🔍 جستجو' },
   { href: '/properties', label: 'آگهی‌ها' },
   { href: '/family-finder', label: 'پیشنهاد محله' },
   { href: '/articles', label: 'مقالات' },
-  { href: '/properties/saved', label: 'ذخیره‌شده‌ها' },
-  { href: '/finance', label: 'برنامه‌ریز مالی' },
 ];
+// Hidden from the menus on purpose (pages and data stay live and in the
+// sitemap): /search, /properties/saved (now in the account links), /finance,
+// /offices, /about and /contact (footer). Schools live inside the places hub.
 const MORE_LINKS = [
-  { href: '/offices', label: 'دفاتر املاک' },
   { href: '/materials', label: 'قیمت مصالح' },
-  { href: '/places', label: 'نقاط مورد علاقه' },
-  { href: '/schools', label: 'مدارس' },
-  { href: '/about', label: 'درباره ما' },
-  { href: '/contact', label: 'تماس با ما' },
+  { href: '/places', label: 'امکانات محله' },
 ];
 const NAV_LINKS = [...PRIMARY_LINKS, ...MORE_LINKS];
 
@@ -127,6 +123,12 @@ const Navbar = () => {
                     ثبت آگهی
                   </Link>
                   <Link
+                    href='/properties/saved'
+                    className='text-gray-600 hover:text-blue-600 text-sm font-semibold transition-colors whitespace-nowrap'
+                  >
+                    ذخیره‌شده‌ها
+                  </Link>
+                  <Link
                     href='/profile/alerts'
                     className='text-gray-600 hover:text-blue-600 text-sm font-semibold transition-colors whitespace-nowrap'
                   >
@@ -195,6 +197,13 @@ const Navbar = () => {
                     className='block rounded-lg px-3 py-2 text-base font-semibold bg-blue-600 text-white text-center'
                   >
                     ثبت آگهی
+                  </Link>
+                  <Link
+                    href='/properties/saved'
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className='text-gray-600 block rounded-lg px-3 py-2 text-base font-semibold hover:bg-blue-50 hover:text-blue-600'
+                  >
+                    ذخیره‌شده‌ها
                   </Link>
                   <Link
                     href='/profile/alerts'

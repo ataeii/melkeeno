@@ -35,6 +35,16 @@ const UserSchema = new Schema(
     // personal deep link; the token is the one-time secret in that link.
     // AI agent subscription (100,000 toman / 30 days); free users get AGENT_FREE_INQUIRIES.
     agentPaidUntil: { type: Date },
+    // "About you" answers collected once, right after sign-up (see /api/onboarding).
+    onboarding: {
+      ageRange: String,
+      city: String,
+      household: String,
+      purpose: String,
+      timeline: String,
+      housing: String,
+      completedAt: Date,
+    },
     telegramChatId: { type: String },
     telegramLinkToken: { type: String, index: true, sparse: true },
     telegramLinkExpires: { type: Date },
