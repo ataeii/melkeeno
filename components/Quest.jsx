@@ -293,7 +293,10 @@ function Gallery({ images }) {
     (images || []).forEach((u) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onerror = () => setBad((s) => new Set(s).add(u)); im.src = u; });
   }, [(images || []).join('|')]);
   const good = (images || []).filter((u) => !bad.has(u));
-  if (!good.length) return (images || []).length ? <div className='hidden'>{images.map((u) => <img key={u} src={u} alt='' referrerPolicy='no-referrer' onError={() => setBad((s) => new Set(s).add(u))} />)}</div> : null;
+  if (!good.length) return (
+    <div className='h-24 bg-gray-50 flex items-center justify-center gap-2 text-gray-400 text-xs border-b border-gray-100'>
+      <span className='text-2xl'>🏠</span><span>عکس این آگهی دیگر در دسترس نیست؛ عکس‌ها را در آگهی اصلی ببینید</span>
+    </div>);
   const n = good.length, cur = Math.min(i, n - 1);
   const go = (d, e) => { e?.stopPropagation(); setI((cur + d + n) % n); };
   return (
